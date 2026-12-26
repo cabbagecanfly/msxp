@@ -737,7 +737,10 @@ html, body.product { overflow-x:clip; }
   .product .streamer-entry[data-metric="day"] .score strong { font-size:22px; }
   .product .entry .level { padding:10px 1px 5px; }
   .level .led { top:3px; left:3px; }
-  .exp-meta .fact + .fact::before { content:none; }  /* Items wrap onto their own lines here. */
+  /* Always one line, so a long ETA never makes its row taller; the chart gives up the width. */
+  .exp-meta { flex-wrap:nowrap; }
+  .day-chart { flex-shrink:1; min-width:0; }
+  .exp-meta .fact + .fact::before { content:none; }
   /* Phones: the short ETA replaces the long one, and the age moves beside the score label (see scoreAge). */
   .exp-meta :is(.eta,.updated) { display:none; }
   .exp-meta .eta-short { display:inline; margin-left:auto; }

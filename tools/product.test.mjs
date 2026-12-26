@@ -982,6 +982,9 @@ test('rows carry phone twins: a short ETA under the bar and the reading age besi
   const row=p.run('entry({player:fixture,rank:1,value:60})'),meta=row.children[3].children[1].children,score=row.children[4];
   assert.deepEqual(meta.filter(n=>/eta/.test(n.className)).map(n=>[n.className,n.textContent]),[['fact eta','Next level in 6h 20m'],['fact eta-short','ETA 6h 20m']]);
   assert.equal(meta.at(-1).textContent.replace(/\d+/,'N'),'Updated Ns ago');
+  p.context.fixture.recent_windows[5].eta.estimate.seconds.approximate=123*86400+14*3600+37*60;  // The phone line has no room for minutes.
+  assert.deepEqual(p.run('entry({player:fixture,rank:1,value:60})').children[3].children[1].children.filter(n=>/eta/.test(n.className)).map(n=>n.textContent),
+    ['Next level in 123d 14h 37m','ETA 123d 14h']);
   assert.deepEqual(score.children.map(n=>n.className),['score-value','score-label','score-age']);  // Appended last; CSS orders it first.
   assert.equal(score.children[2].textContent,meta.at(-1).textContent.replace('Updated ',''));  // CSS draws the ◎ mark.
   p.context.fixture=player({reading:null});

@@ -368,9 +368,9 @@ function expSection(r,{label,scope,buckets,day,eta,age,ageTitle,empty='Waiting f
   if(day!=null){const total=NumberTween.set(node('span','fact'),day,v=>`${expText(v)} today`,scope);total.title=`${expText(day,true)} EXP tracked in the last 24 hours`;meta.append(total);}
   if(eta){
     const title=`At the ${eta.minutes} min pace, estimated ${ageText(eta.age)}. Not a live countdown.`;
-    const soon=node('span','fact eta',`Next level in ${eta.text}`),short=node('span','fact eta-short',`ETA ${eta.text}`);  // Phones show the short one; CSS adds its ↑.
+    const soon=node('span','fact eta',`Next level in ${eta.text}`),short=node('span','fact eta-short',`ETA ${etaText(eta.seconds,true)}`);  // Phones show the short one, without minutes from a day up; CSS adds its ↑.
     NumberTween.set(soon,eta.seconds,v=>`Next level in ${etaText(v)}`,`${scope}:eta:${eta.minutes}`);
-    NumberTween.set(short,eta.seconds,v=>`ETA ${etaText(v)}`,`${scope}:eta:${eta.minutes}`);
+    NumberTween.set(short,eta.seconds,v=>`ETA ${etaText(v,true)}`,`${scope}:eta:${eta.minutes}`);
     soon.title=short.title=title;meta.append(soon,short);
   }
   const updated=node('span','updated',age);if(ageTitle)updated.title=ageTitle;
