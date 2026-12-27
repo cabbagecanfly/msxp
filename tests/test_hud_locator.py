@@ -625,6 +625,21 @@ def test_a_blinking_mp_bar_is_placed_from_its_label(monkeypatch):
     assert hud.locate(image)==[]
 
 
+def test_an_unmoved_tiny_hud_is_confirmed_from_its_pixels_without_ocr(monkeypatch):
+    image,red=tiny_hud(monkeypatch);calls=[]
+    def scan(image,box=None):
+        calls.append('region' if box else 'full')
+        return hud.locate(image)
+    locator=hud.CachedLocator(300,clock=lambda:0,scan=scan);first=locator(image)
+    again=locator(image)
+    assert calls==['full'] and again[0]['region_method']=='pixels' and again[0]['search']=='cached_region'
+    assert again[0]['regions']==first[0]['regions']
+    low_mp=image.copy();low_mp.paste((10,14,18),(red+72,303,red+102,315))
+    assert locator(low_mp)[0]['region_method']=='pixels' and calls==['full']
+    moved=Image.new('RGB',image.size,(50,56,62));moved.paste(image,(0,20))  # Any move goes back to reading labels.
+    locator(moved);assert calls==['full','region','full']
+
+
 @pytest.mark.parametrize('change',[dict(badge=False),dict(blue=False),dict(step=110)])
 def test_tiny_hud_recovery_needs_every_landmark_and_never_reads_a_normal_size_hud(monkeypatch,change):
     assert hud.locate(tiny_hud(monkeypatch,**change)[0])==[]
@@ -700,6 +715,9 @@ def filled_bar(percent,step=72):
     ('180.69%1',80.9,72,'180.69%1'),        # Live: 83 also fits, but 80 is clearly nearer.
     ('172.02%1',77.02,72,None),             # Live: another digit wrong too, 5 points from the bar.
     ('160.04%',68.9,72,None),
+    ('[84.714]',94.1,72,'194.71%'),         # Live: a 9 read as 8 on every number above 90.
+    ('180.87%1',92.4,72,'190.87%1'),        # Live: became 88.87, which the bar allows too.
+    ('[84.71%]',84.1,72,'[84.71%]'),
     ('124.35%',0,72,None),                  # No yellow in sight cannot settle 24 or 74,
     ('[69.04%]',0,72,'[69.04%]'),           # and says nothing about the rest.
     ('176.38%41',76.38,72,'176.38%'),       # Garbled around whole digits: usable only because the bar agrees.

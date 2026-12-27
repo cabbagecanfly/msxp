@@ -25,7 +25,7 @@ from exp_tracker.ocr.badge_digits import read_badge
 from exp_tracker.ocr.diagnostic_geometry import exp_vertical_origin, level_tile_box
 
 BAR_TOLERANCE = 3  # Percentage points between the EXP bar and its number; the 2 px colour blocks of a tiny bar are 2.7.
-FADED_TENS, FADED_UNITS = {'2': '27'}, {'0': '038'}  # Digit read: digits it can be on a tiny HUD (live, 2026-12-27).
+FADED_TENS, FADED_UNITS = {'2': '27', '8': '89'}, {'0': '038'}  # Digit read: digits it can be on a tiny HUD (live, 2026-12-27).
 
 
 def label(token):
@@ -208,7 +208,7 @@ def exp_bar_percent(image,candidate):
 
 
 def bar_checked(image,candidate,response):
-    """On a tiny HUD a faded 7 reads as 2, a 3 or 8 as 0, and the % as an X ('[74.35%]' as '124.35X'). The EXP bar tells 74 from 24;
+    """On a tiny HUD a faded 7 reads as 2, a 9 as 8, a 3 or 8 as 0, and the % as an X ('[74.35%]' as '124.35X'). The EXP bar tells 74 from 24;
     a percentage it contradicts is dropped, never guessed. One it agrees with may also have a garbled bracket or %, and
     needs a lower OCR score (diagnostic_log). The original text stays in bar_check."""
     text=response.get('text') if isinstance(response,dict) else None
@@ -418,7 +418,8 @@ class CachedLocator:
     Only a unique full-frame result seeds, and reuse never extends the seed. Within
     refresh_seconds a competing HUD elsewhere in the frame is NOT detected. Setting doubt
     makes the next call scan the full frame (`full`, default `scan`), as does any mismatch.
-    `region` (image, box) is tried before `scan` on the box; either may confirm the seed.
+    `region` (image, box) is tried before `scan` on the box; either may confirm the seed. A tiny HUD's bars and
+    badge confirm it first: its labels are too faint to read every time.
     """
 
     def __init__(self, refresh_seconds, *, clock=time.monotonic, scan=locate):
@@ -430,7 +431,7 @@ class CachedLocator:
         seed,doubt,self.doubt=self.seed,self.doubt,False
         if not doubt and seed and image.size==seed['size'] and 0<=now-seed['at']<=self.refresh_seconds:
             # Each method misses some frames the other reads (docs/capture-performance.md).
-            for method,check in (('layout',region),('tokens',self.scan)):
+            for method,check in (('pixels',lambda im,_:placed_by_bars(im,seed['candidate'])),('layout',region),('tokens',self.scan)):
                 found=check(image,seed['box']) if check else []
                 if len(found)==1 and same_layout(found[0],seed['candidate'],image.size):
                     return [{**found[0],'search':'cached_region','region_method':method,
@@ -438,6 +439,14 @@ class CachedLocator:
         found=(full or self.scan)(image)
         self.seed=dict(at=now,size=image.size,candidate=found[0],box=search_box(found[0],image.size)) if len(found)==1 else None
         return found
+
+
+def placed_by_bars(image, candidate):
+    """A tiny HUD placed again from this frame's own bars and badge, where an earlier candidate had its HP and LV labels; no OCR."""
+    if candidate.get('anchor_mode')!='lv_badge_bars' or candidate['anchor_step']>=TINY_STEP:return []
+    anchors=candidate['anchors']
+    # HP or LV placed the candidate, so either may again. The old MP start serves only while a low MP bar hides its own.
+    return tiny_layouts(image,[dict(anchors['hp'],height=.1*TINY_STEP),anchors['lv'],anchors['mp']])
 
 
 def same_layout(a, b, size):

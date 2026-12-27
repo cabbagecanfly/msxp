@@ -316,3 +316,21 @@ frames of other streams give 58 right, 3 wrong.
 
 Live after the fourth version (30 captures, 2026-12-27 02:31-02:41 Toronto): 28 gave a number, 10 searched the whole frame, 2.54 s per capture
 (3.33 s before). Only 8 reached the page: the 9-10 px badge of 79 read as 70, 7, 73 or 99 on 16 captures, and the level guard held those. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.
+
+Fifth version, from that stream's 533 captures over three hours:
+
+- **A 9 reads as 8 in the tens** (`[84.714]` for 94.71%), which dropped 185 captures; almost nothing above 90% got through. The bar now settles
+  84 or 94 as it does 24 or 74. A few reads had even become a wrong number the bar allowed (`80.87` as 88.87, now 90.87).
+- **A too-low level from the tiny badge counts as unreadable** when the name matches and the percentage carries on; see
+  [the validated level floor](character-name-ocr.md#persistent-validated-level-floor).
+- **An unmoved bar is confirmed from its pixels** (`placed_by_bars`), with no label OCR: 1.2 ms on the PC. On 42 saved frames every pair with the bar in
+  the same place was confirmed, within 1 px, and none with the bar elsewhere. Nothing new is remembered; the full search still runs every 5 minutes.
+
+| Replay of the 533 stored captures (PC, stored text and bar values, not the images) | Before | After |
+| --- | --- | --- |
+| Accepted by the level guard | 230 | 336 (none lost) |
+| Accepted with a percentage | 111 | 273 |
+| Time between those percentages: median, longest | 40 s, 49 min | 20 s, 10 min |
+
+Still wrong: a 9 in the units can read as 8 (89.53 as 88.59, five times in both columns), because the bar is only good to about 3 points, and tenths can too
+(94.92 as 94.34). Above about 97.5% the bar reads short (94 to 97), so those captures are mostly dropped.
