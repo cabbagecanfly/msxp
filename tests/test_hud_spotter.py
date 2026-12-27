@@ -13,13 +13,13 @@ from exp_tracker.runtime.capture_schedule import update_hud_backoff
 from exp_tracker.runtime.video import CaptureError, Frame, Source
 
 
-def search(scores, found, times):
+def search(scores, found, times, hps=None):
     """Runs one SpottedSearch over successive frames; returns it, its answers and how many full searches ran."""
     clock=iter(times);calls=[]
     spotted=hud_spotter.SpottedSearch(clock=lambda:now[0]);now=[0];out=[]
-    for score,bar in zip(scores,found):
+    for score,bar,hp in zip(scores,found,hps or [.9]*len(scores)):
         now[0]=next(clock)
-        out.append(spotted(None,lambda image:calls.append(now[0]) or (['bar'] if bar else []),lambda image:score))
+        out.append(spotted(None,lambda image:calls.append(now[0]) or (['bar'] if bar else []),lambda image:score if score is None else (score,hp)))
     return spotted,out,calls
 
 
@@ -39,18 +39,35 @@ def test_a_missed_bar_ends_the_skipping_for_that_stream():
     assert out==[[],[],['bar'],['bar']] and calls==[0,600,620] and not spotted.trusted
 
 
+def test_a_covered_bar_is_skipped_only_after_searches_kept_failing():
+    # HP covered throughout: three searches over 2 minutes fail first, then only the 10-minute one runs.
+    spotted,out,calls=search([.95]*8,[False]*8,[0,20,40,60,120,180,240,720],[.1]*8)
+    assert calls==[0,20,40,60,720] and spotted.info['skipped'] is False and spotted.trusted
+
+
+def test_an_uncovered_bar_is_read_at_once_and_a_readable_one_never_skipped():
+    _,out,calls=search([.95]*6,[False]*5+[True],[0,60,120,180,240,300],[.1]*5+[.9])
+    assert calls==[0,60,120,300] and out[-1]==['bar']
+    _,_,calls=search([.95]*6,[False]*6,[0,60,120,180,240,300],[.9]*6)  # HP in plain view: failures alone never skip.
+    assert len(calls)==6
+    _,_,calls=search([.95]*7,[False,False,True,False,False,False,False],[0,60,120,180,240,260,280],[.1]*7)
+    assert calls==[0,60,120,180,240,260,280]  # A found bar starts the count again.
+    _,_,calls=search([.3]*3+[.95],[False]*4,[0,600,1200,1260],[.1]*4)
+    assert calls==[0,600,1200,1260]  # Frames without a bar do not count towards it.
+
+
 def test_worker_trouble_means_no_answer():
     image=Image.new('RGB',(1920,1080))
     def broken(*args):raise CaptureError('neural_timeout')
-    for resident in (broken,lambda *a:b'{"text":null}\n',lambda *a:b'{"score":NaN}\n',lambda *a:b'junk\n'):
+    for resident in (broken,lambda *a:b'{"text":null}\n',lambda *a:b'{"score":NaN,"hp":0.1}\n',lambda *a:b'{"score":0.5}\n',lambda *a:b'junk\n'):
         assert hud_spotter.ask(image,resident,['worker'],1) is None
-    assert hud_spotter.ask(image,lambda *a:b'{"score":0.5}\n',['worker'],1)==.5
+    assert hud_spotter.ask(image,lambda *a:b'{"score":0.5,"hp":0.25}\n',['worker'],1)==(.5,.25)
     assert hud_spotter.request(Image.new('RGB',(4000,300))) is None
 
 
 def test_capture_records_the_look_and_reads_the_bar_as_soon_as_it_shows(monkeypatch,tmp_path):
     from exp_tracker.ocr import hud_layout
-    searches=[];scores=iter([.3,.3,.9])
+    searches=[];scores=iter([(.3,.1),(.3,.1),(.9,.9)])
     def full(self,image):searches.append(1);self.info=dict(path='full',reason='page_fallback',pages=[]);return []
     monkeypatch.setattr(hud_layout.LayoutLocator,'__call__',full)
     monkeypatch.setattr(hud_spotter,'ask',lambda *a:next(scores))
@@ -104,16 +121,23 @@ def frame(step, at, cover=(), stretch=1, size=(1280,720)):
 
 def test_the_worker_finds_the_bar_at_any_size_place_and_stretch(worker):
     for step,at in ((60,(300,600)),(102,(0,620)),(102,(400,0)),(150,(60,500))):
-        assert worker(frame(step,at))>=hud_spotter.SEEN,(step,at)
-    assert worker(frame(76,(200,600),stretch=1/1.4))>=hud_spotter.SEEN  # Drawn thinner: a vertically stretched stream.
-    assert worker(frame(102,(100,600),size=(1920,1080)))>=hud_spotter.SEEN
+        assert worker(frame(step,at))[0]>=hud_spotter.SEEN,(step,at)
+    assert worker(frame(76,(200,600),stretch=1/1.4))[0]>=hud_spotter.SEEN  # Drawn thinner: a vertically stretched stream.
+    assert worker(frame(102,(100,600),size=(1920,1080)))[0]>=hud_spotter.SEEN
 
 
 def test_the_worker_finds_a_partly_covered_bar(worker):
-    assert worker(frame(102,(200,600),cover=[(0,0,.7,1)]))>=hud_spotter.SEEN  # Only the buttons at the right show.
-    assert worker(frame(102,(200,600),cover=[(.7,0,1,1)]))>=hud_spotter.SEEN  # Only the level and gauges show.
+    assert worker(frame(102,(200,600),cover=[(0,0,.7,1)]))[0]>=hud_spotter.SEEN  # Only the buttons at the right show.
+    assert worker(frame(102,(200,600),cover=[(.7,0,1,1)]))[0]>=hud_spotter.SEEN  # Only the level and gauges show.
+
+
+def test_the_worker_tells_a_covered_hp_gauge_from_a_visible_one(worker):
+    # The level, name and HP behind a webcam, with MP, EXP and the buttons in view.
+    score,hp=worker(frame(150,(20,560),cover=[(0,0,.4,1)]))
+    assert score>=hud_spotter.SEEN and hp<hud_spotter.COVERED
+    assert worker(frame(150,(20,560)))[1]>=hud_spotter.COVERED
 
 
 def test_the_worker_sees_no_bar_in_other_pictures(worker):
     for image in (frame(0,None),Image.new('RGB',(1280,720)),Image.new('RGB',(1280,720),'white')):
-        assert worker(image)<hud_spotter.SEEN
+        assert worker(image)[0]<hud_spotter.SEEN

@@ -464,7 +464,9 @@ def capture_attempt(args, source, requirements, index, *, seek=None, session_fac
                                             dict(path='cached_region',reason='seed_confirmed',pages=[]))
                     look=hud_cache.spotted.info if hud_cache is not None else None
                     if look:
-                        if look['skipped']:analyzed['hud_layout']=dict(path='look',reason='no_bar_seen',pages=[])
+                        if look['skipped']:
+                            analyzed['hud_layout']=dict(path='look',pages=[],
+                                reason='no_bar_seen' if look['score']<hud_spotter.SEEN else 'bar_covered')
                         analyzed['hud_layout']['look']=look
                 if hud_cache is not None:hud_cache.doubt=identity_doubt(analyzed.get('character_name'))
             record['timings'].update(analyzed.pop('timings'))

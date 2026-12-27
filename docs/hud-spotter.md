@@ -27,6 +27,15 @@ It runs in the resident neural worker, whose environment already has OpenCV. No 
 | The same, 1.25 to 1.33 times as wide | 77 of 79 found |
 | Time on one VPS core, without shrinking or hand-over | about 0.2 s, against 3.5 s for a full search that finds nothing |
 
-Bars covered except for the buttons at the right still count as a bar, so those streams keep paying for full searches.
+## A bar in view that cannot be read
+
+The full search needs the HP label, so a webcam over the level, name and HP made every check a failed 3 to 5 s search.
+The spotter also scores the HP gauge at the bar's place. Below 0.45 it counts as covered, and the full search is skipped
+(`hud_layout.reason` = `bar_covered`), but only once three full searches in a row over at least 2 minutes found nothing
+while the bar was in view. An uncovered gauge, a found bar or the 10-minute full search ends that at once.
+
+The score alone would not be safe: 3 of 257 readable saved bars fall below 0.45 (very low HP). A successful search resets
+the count, so those are not skipped. All 25 frames of one covered stream fell below it; none of 411 frames from three
+streams with banners, sharing bars or tiny bars did. EXP that is still visible beside the webcam is not read.
 
 An [earlier check](hidden-hud-check.md) needed a remembered place and was removed. This one needs none.
