@@ -143,6 +143,22 @@ and restart only the services the change affects. Installations still using the 
 `tools/multi_alpha.py` launcher need the [production-module migration](production-consolidation.md)
 before capture restarts.
 
+## Pull a VPS backup
+
+Run `msxp server backup` from the computer that should keep the backups. It uses the usual SSH
+destination and saved host key. Python 3.14+ with Zstandard is required on both ends. The VPS
+needs the roster or split database settings, the existing snapshot helper, and permission to
+run it as the MSXP service user through noninteractive sudo.
+
+Run it manually during a quiet period, outside the retention pass. The VPS makes one consistent
+SQLite snapshot with its ownership marker, then streams the archive with single-threaded
+Zstandard level 1 at low CPU and I/O priority. The VPS needs space for one raw snapshot. Your
+computer needs space for the new compressed archive and one raw verification copy.
+
+Verified archives are saved under Git-ignored `private/backups`. After checking the new
+archive, the command keeps the newest two archives it manages. Legacy backups and other files
+are excluded. See [restore instructions](vps-deployment.md#restore-an-off-server-archive).
+
 ## Tests and private test data
 
 `msxp test` runs the test suite. `msxp test --quick` leaves out the tests that took 1 second or more the

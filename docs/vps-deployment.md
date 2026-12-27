@@ -215,15 +215,32 @@ Windows file), or to accept the differing hash.
 
 ## Backups and restore
 
-For MVP, use the provider's seven-day automatic server snapshots. The separate
-14-day local `msxp-backup.timer` remains disabled; off-site automation is outside
-this feature. `tools/backup_database.py` remains available for explicit consistent
-migration/rehearsal copies (WAL included), with integrity and FK validation.
+Keep the provider's seven-day automatic server snapshots and use
+[`msxp server backup`](commands.md#pull-a-vps-backup) for a manual off-server copy.
+The separate 14-day local `msxp-backup.timer` remains disabled.
+`tools/backup_database.py` remains available for explicit consistent migration/rehearsal
+copies (WAL included), with integrity and FK validation.
 See [retention and snapshot restore risks](24h-retention.md#snapshots-and-remaining-limits):
 restoring rewinds admin actions and readings, and expired evidence is not recoverable
 from a compact checkpoint. Rehearse restore on a disposable copy first.
 
-Restore uses the same verified copy, into the database path:
+### Restore an off-server archive
+
+1. On the operator's computer, extract the archive into a new private scratch directory with
+   `python -m tarfile -e ARCHIVE.tar.zst SCRATCH` using Python 3.14 or newer. Keep
+   `tracker.sqlite3` and `tracker.sqlite3.multi-alpha.json` together.
+2. Run `PRAGMA integrity_check; PRAGMA foreign_key_check;` on the extracted database with
+   a read-only SQLite connection. Expect `ok` and no foreign-key rows. Rehearse with the
+   [read-only roster checks](vps-roster-rollout.md#8-separate-backuprestore-and-retention-approvals)
+   on a disposable copy.
+3. For an approved production restore, stop the API, capture and any other database users.
+   Preserve the old database, its marker, WAL and SHM together. Install the verified database
+   and marker together at the active `MSXP_DATABASE` path with `msxp` ownership. Keep the old
+   WAL and SHM with the old database. Verify the restored pair before resuming the services.
+   Readings and operator changes after the snapshot will not be in the restored database.
+
+The older single-service example below uses the legacy path. Use the active configured path
+and the split-service steps above for the roster deployment.
 
 ```sh
 systemctl stop msxp-tracker

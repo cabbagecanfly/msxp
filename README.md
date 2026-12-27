@@ -181,6 +181,7 @@ run from a local computer:
 | `msxp server logs` | Follows the server's logs (`msxp server logs api` for the website only) |
 | `msxp server sql` | Read-only SQLite shell on the server's database |
 | `msxp server health` | Missed captures on the server in the last hour |
+| `msxp server backup` | Pull a verified compressed database and ownership marker to this computer |
 | `msxp server where` | Where everything is on the server |
 | `msxp server doctor` | Checks the server's setup |
 

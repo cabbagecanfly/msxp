@@ -86,6 +86,7 @@ msxp: MapleStory Classic EXP tracker
                  msxp logs        follow the log (on a server: tracker, api, cleanup or alert)
                  msxp sql         open your database in a read-only SQLite shell
   On a server    msxp server ...  run any command on your server over SSH, e.g. msxp server admin
+                 msxp server backup  pull and verify a compressed database backup on this computer
 
 Settings and secrets live in .env (msxp install copies .env.example; never commit .env):
   MSXP_DATABASE   your tracker database   (default private/msxp/tracker.sqlite3)
@@ -630,9 +631,16 @@ def main(argv=None):
     if name == 'twitch-renames':return twitch_renames(args, s)
     if name == 'alert' and args.action not in ('check', 'test'):return alert(args, s)
     if name == 'server':
+        if args.remote in (['backup', '--help'], ['backup', '-h']):
+            print('Usage: msxp server backup\nPull a verified database archive into private/backups. Keeps the newest two.')
+            return 0
         if not s['MSXP_SERVER']:
             print("Add your server's SSH login to .env first, e.g.  MSXP_SERVER=root@203.0.113.7\n"
                   '(the app is expected at MSXP_SERVER_DIR, default /opt/msxp/app)');return 1
+        if args.remote[:1] == ['backup']:
+            if args.remote != ['backup']:parser.error('Use: msxp server backup')
+            from .storage.server_backup import pull
+            return pull(ROOT / 'private/backups', s)
         return run(*remote(args.remote, s, args.no_browser), tool=False)
     if not VENV.is_file():print('Not installed yet. Run: msxp install');return 1
     if name == 'setup':return setup(args, s)
