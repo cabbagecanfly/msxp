@@ -17,9 +17,26 @@ def playback_token():
     return value
 
 
+def check_first_playable():
+    """Streamlink asks Twitch for every quality's playlist (about 6 requests, 0.9 s on the VPS) and plays one.
+    Twitch lists the best first: stop asking once one answers. An offline channel still finds none."""
+    from streamlink.stream.hls import HLSStream  # The CLI loads its own copy of the Twitch plugin; this base is shared.
+
+    check, playable = HLSStream._check_streams.__func__, False
+
+    def check_until_playable(cls, *args):
+        nonlocal playable
+        if playable:
+            return True, args[-1]
+        playable, segment_status = check(cls, *args)
+        return playable, segment_status
+    HLSStream._check_streams = classmethod(check_until_playable)
+
+
 def main():
     from streamlink_cli.main import main as streamlink_main
 
+    check_first_playable()
     token = playback_token()
     if not token:
         return streamlink_main()

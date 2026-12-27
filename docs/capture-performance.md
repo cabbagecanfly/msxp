@@ -315,6 +315,20 @@ A frame is also hashed once per capture (`Frame.sha256`), and region scans no lo
 Production reading quality in the 24 hours before: 82 of 41,965 HUD frames (0.20 %) stayed
 unusable after grammar repair; the largest group is `%` read as `×`. No grammar change was made.
 
+## Asking Twitch about one quality only (2026-12-27)
+
+Before playing, Streamlink 8.6.2 downloads the playlist of every quality Twitch offers (about 6, one after another) to see whether the
+channel is really live, then plays one. `streamlink_playback.check_first_playable()` stops after the first that answers; Twitch lists the
+best first, and an offline channel still finds none. Nothing is cached. It applies when a playback token is set, as on the VPS.
+
+| Start to first picture on the VPS, median of 4, alternating, no token | Before | After |
+| --- | --- | --- |
+| Streamer_W (720p) | 1.75 s | 1.23 s |
+| Another streamer (1080p) | 3.11 s | 1.62 s |
+
+It replaces the private `HLSStream._check_streams`, so check it when upgrading Streamlink. Patching the Twitch plugin's own class did nothing: the
+CLI loads a separate copy of the plugin.
+
 ## Streamlink import preloading (automatic on Linux)
 
 Linux network capture enables this automatically (`MSXP_PRELOAD_STREAMLINK=auto`).

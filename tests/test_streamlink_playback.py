@@ -10,10 +10,14 @@ from exp_tracker.twitch import streamlink_playback as playback, twitch_auth
 from exp_tracker.runtime.video import Source
 
 
+REAL_CHECK = playback.check_first_playable
+
+
 @pytest.fixture(autouse=True)
 def private_credentials(tmp_path, monkeypatch):
     monkeypatch.setattr(twitch_auth, 'DEFAULT_ENV_FILE', tmp_path / '.env')
     monkeypatch.delenv('TWITCH_PLAYBACK_TOKEN', raising=False)
+    monkeypatch.setattr(playback, 'check_first_playable', lambda: None)  # It changes Streamlink for the whole process.
 
 
 def test_dotenv_token_and_environment_precedence(monkeypatch):
@@ -85,4 +89,37 @@ def test_anonymous_launcher_creates_no_temporary_config(monkeypatch):
     monkeypatch.setenv('TWITCH_PLAYBACK_TOKEN', '')
     monkeypatch.setattr(cli, 'main', lambda: 0)
     monkeypatch.setattr(playback, 'TemporaryDirectory', lambda **kwargs: pytest.fail('anonymous playback needs no config'))
-    assert playback.main() == 0
+    called = []
+    monkeypatch.setattr(playback, 'check_first_playable', lambda: called.append(1))
+    assert playback.main() == 0 and called == [1]
+
+
+@pytest.mark.parametrize('broken,names,asked', [
+    ((), ['9000k', '4000k', '800k'], ['1080p60']),
+    (('1080p60',), ['4000k', '800k'], ['1080p60', '720p60']),
+    (('1080p60', '720p60', '360p30'), [], ['1080p60', '720p60', '360p30'])])  # Offline: every quality is still asked.
+def test_only_the_first_playable_quality_is_asked_for(monkeypatch, broken, names, asked):
+    twitch = pytest.importorskip('streamlink.plugins.twitch')
+    from requests import Response
+    from streamlink import Streamlink
+    qualities = [('1080p60', 9000), ('720p60', 4000), ('360p30', 800)]
+    master = '#EXTM3U\n' + ''.join(f'#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID="{n}",NAME="{n}",AUTOSELECT=YES,DEFAULT=YES\n'
+        f'#EXT-X-STREAM-INF:BANDWIDTH={rate}000,VIDEO="{n}"\nhttps://example.test/{n}\n' for n, rate in qualities)
+    media = '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:1\n#EXTINF:2.0,\nhttps://example.test/1.ts\n'
+    requested = []
+    def reply(url, text):
+        response = Response();response.url, response._content, response._content_consumed, response.status_code = url, text.encode(), True, 200
+        response.encoding = 'utf-8'
+        return response
+    def fetch(session, url, **kwargs):
+        name = url.rsplit('/', 1)[1]
+        if name == 'master':return reply(url, master)
+        requested.append(name)
+        if name in broken:raise OSError('404')
+        return reply(url, media)
+    monkeypatch.setattr(twitch.TwitchHLSStream, '_fetch_playlist', staticmethod(fetch))
+    from streamlink.stream.hls import HLSStream
+    monkeypatch.setattr(HLSStream, '_check_streams', HLSStream.__dict__['_check_streams'])  # Restored after the test.
+    REAL_CHECK()
+    streams = twitch.TwitchHLSStream.parse_variant_playlist(Streamlink(), 'https://example.test/master', check_streams=True)
+    assert list(streams) == names and requested == asked
