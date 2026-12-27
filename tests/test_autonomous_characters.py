@@ -1480,11 +1480,12 @@ def test_a_lone_misread_between_accepted_frames_stays_held(auto):
     assert 'level_hold' in payload
 
 
-def tiny_record(index,text,visual=None,neural=None,*,step=72,seconds=None):
+def tiny_record(index,text,visual=None,neural=None,*,step=72,seconds=None,bar=True):
     """A percentage-only capture of a tiny HUD, whose ~9 px level badge is often misread."""
     value=record(index,level=57,at=AT+timedelta(seconds=index*20 if seconds is None else seconds))
-    value.update(status='diagnostic_percentage_only',candidate=None,neural=dict(text=text),visual_level=visual,
-        visual_status='available' if visual else 'unavailable',localization=dict(count=1,candidates=[dict(anchor_step=step)]),
+    value.update(status='diagnostic_percentage_only',candidate=None,
+        neural=dict(text=text,**({'bar_check':dict(original=text,bar_percent=50.,agrees=True)} if bar else {})),
+        visual_level=visual,visual_status='available' if visual else 'unavailable',localization=dict(count=1,candidates=[dict(anchor_step=step)]),
         neural_level=dict(level=neural,text=str(neural),status='numeric_candidate',score=.98,preprocessing='neutral4') if neural else None)
     return value
 
@@ -1501,10 +1502,10 @@ def tiny_record(index,text,visual=None,neural=None,*,step=72,seconds=None):
     ('unreadable',dict(neural=50),False),
     ('[83.53%]',dict(neural=99),False),                       # Above the floor still needs its confirmations.
     ('[83.53%]',dict(visual=99,neural=50),False),
-    ('[83.53%]',dict(neural=50,seconds=700),False),
+    ('[83.53%]',dict(neural=50,seconds=1900),False),
 ])
 def test_a_tiny_badges_too_low_level_is_unreadable_when_the_percentage_carries_on(auto,text,change,accepted):
-    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57])
+    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57],bps=[8344,8348])
     assert policy.append('first',tiny_record(3,'[83.50%]',57,57),'unused',config())['record']['current']
     result=policy.append('first',tiny_record(4,text,**change),'unused',config())['record']
     assert result['current'] is accepted
@@ -1516,7 +1517,7 @@ def test_a_tiny_badges_too_low_level_is_unreadable_when_the_percentage_carries_o
 
 
 def test_a_tiny_huds_low_level_needs_the_right_name_and_no_allowed_resets(auto):
-    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57])
+    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57],bps=[8344,8348])
     policy.append('first',tiny_record(3,'[83.50%]',57,57),'unused',config())
     cid=store._channel('alpha')['selected_character_id'];value=tiny_record(4,'[83.53%]',neural=50)
     from exp_tracker.identity.character_automation import guard_level
@@ -1527,9 +1528,42 @@ def test_a_tiny_huds_low_level_needs_the_right_name_and_no_allowed_resets(auto):
 
 
 def test_a_tiny_hud_still_levels_up_on_the_usual_two_agreeing_captures(auto):
-    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57])
+    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57],bps=[9984,9988])
     policy.append('first',tiny_record(3,'[99.90%]',57,57),'unused',config())
     results=[policy.append('first',tiny_record(4+i,text,visual,neural),'unused',config())['record']['current']
              for i,(text,visual,neural) in enumerate((('[0.10%]',None,50),('[0.14%]',58,58),('[0.18%]',58,58),('[0.22%]',None,50)))]
     assert results==[False,False,True,True]
     assert store.db.execute('SELECT level FROM character_level_guard').fetchone()[0]==58
+
+
+@pytest.mark.parametrize('readings,kept',[
+    ((('[88.90%]',57),('[88.12%]',57),('[88.17%]',57),('[89.05%]',57)),'1001'),    # Live: 89.12 read as 88.12, for minutes.
+    ((('[88.90%]',57),('[91.88%]',57),('[88.98%]',57)),'101'),                    # Live: 90.42 read as 93.40.
+    ((('[88.90%]',57),('[89.12%]',57),('[88.98%]',57)),'101'),                    # Live: 91.68 read as 91.88.
+    ((('[88.90%]',57),('[89.12%]',57),('[89.16%]',57)),'101'),                    # A real quick rise shows one capture later.
+    ((('[88.90%]',57),('[78.90%]',57),('[78.95%]',57)),'111'),                    # A death: the bar agrees with so large a fall.
+    ((('[88.90%]',57),('[8.90%]',57,False),('[88.95%]',57)),'101'),              # Live: 80.20 read as 0.20, which the bar can't check.
+    ((('[88.90%]',57),('[7.90%]',57,False),('[7.95%]',57,False)),'101'),
+    ((('[88.90%]',57),('[88.90%]',57)),'11'),
+])
+def test_a_tiny_percentage_must_carry_on_from_the_last_one(auto,readings,kept):
+    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57],bps=[8880,8886])
+    for i,(text,level,*bar) in enumerate(readings):
+        result=policy.append('first',tiny_record(3+i,text,level,level,bar=bar!=[False]),'unused',config())['record']
+        assert result['current'] and (result['neural']['text'] is not None)==(kept[i]=='1')
+        if kept[i]=='0':assert result['percentage_misread']['text']==text
+
+
+@pytest.mark.parametrize('text,step,bar,kept',[('[88.12%]',72,True,False),('[87.12%]',72,True,True),('[87.12%]',72,False,False),
+                                               ('[88.12%]',109,False,True)])
+def test_a_first_tiny_percentage_with_an_8_waits_for_a_surer_one(auto,text,step,bar,kept):
+    _,store,policy=auto  # Nothing recent to compare: the 8 may be a 9.
+    result=policy.append('first',tiny_record(1,text,57,57,step=step,bar=bar),'unused',config())['record']
+    from exp_tracker.identity.character_automation import original
+    assert (original(result)['neural']['text'] is not None) is kept
+
+
+def test_a_tiny_hud_with_exp_numbers_is_checked_by_them_instead(auto):
+    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57],bps=[8880,8886])
+    value=record(3,level=57,bp=8850);value['localization']=dict(count=1,candidates=[dict(anchor_step=72)])
+    assert policy.append('first',value,'unused',config())['record']['neural']['text']

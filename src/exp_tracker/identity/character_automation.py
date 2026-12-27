@@ -28,7 +28,9 @@ NEURAL_PERCENTAGE_SCORE = .99
 # Opt-in resets (store.resets_allowed): RESET_SAMPLES frames at least RESET_MIN_SECONDS apart in total, with levels that
 # never fall, each at most half the old level or proven by its EXP pair (leveled off stream; a one-digit misread is not).
 RESET_SAMPLES, RESET_MIN_SECONDS, RESET_GAP_SECONDS = 3, 40, 300
-TINY_LEVEL_SECONDS, TINY_LEVEL_BP = 600, 100  # How far a tiny HUD's percentage may be from the last accepted one.
+# Tiny percentage-only HUDs, in hundredths of a point: how long the last percentage counts, its fastest rise per second (90 points an
+# hour), the smallest believable fall, and the largest rise beside a level read too low.
+TINY_STEP_SECONDS, TINY_RISE_BP, TINY_FALL_BP, TINY_LEVEL_BP = 1800, 2.5, 600, 100
 JOB_GAP_SECONDS = 300  # Job reads are a minute or more apart, so two agreeing ones may span several captures.
 
 
@@ -237,31 +239,61 @@ def reset_chain(chain, vote):
     return votes + [vote]
 
 
-def without_misread_tiny_level(store, character, label, record, row, floor, rules):
-    """A ~9 px badge often reads 79 as 70 or 7, and a percentage-only HUD has no EXP pair to disprove it. Below the
-    floor it counts as unreadable when the name matches and the percentage carries on from the last accepted frame.
-    Levels above the floor, falling percentages and every confirmation rule are left alone."""
+def tiny_percentage_step(store, character, row):
+    """(change in hundredths of a point, seconds) since the last accepted percentage, or None without a recent one; the
+    same since the previous capture's dropped one; and the pace per second over at least the minute before the last accepted one."""
+    dropped, last, latest = None, None, True
+    now, bp = datetime.fromisoformat(row['received_at']), percentage_bp(row)
+    for (payload,) in store.db.execute('''SELECT payload_json FROM diagnostic_attempts
+            WHERE session_id IN (SELECT id FROM sessions WHERE character_id=?) ORDER BY id DESC LIMIT 100''', (character,)):
+        before = json.loads(payload)
+        misread = original(before).get('percentage_misread')
+        value = percentage_bp(observation(before)) if before.get('current') else None
+        if value is not None or misread and latest:
+            seconds = (now - datetime.fromisoformat(before['received_at'])).total_seconds()
+            if not 0 < seconds <= TINY_STEP_SECONDS:break
+            if value is None:dropped = bp - misread['bp'], seconds
+            elif last is None:last = bp - value, seconds
+            elif seconds - last[1] >= 60:return last, dropped, max(0, bp - last[0] - value) / (seconds - last[1])
+        latest = False
+    return last, dropped, 0
+
+
+def quick(step, pace):
+    """A rise beyond twice the recent pace: often one misread digit (91.68 as 91.88)."""
+    return step[0] > 10 + max(.25, 2 * pace) * step[1]
+
+
+def checked_tiny_reading(store, character, label, record, row, floor, rules):
+    """A percentage-only tiny HUD has no EXP number to catch a misread digit, so its history has to.
+
+    A percentage that falls a little, rises too fast, or has an 8 (often a 9) with no recent one to compare is dropped:
+    a gap beats a wrong number. A quick rise waits until the next capture agrees. A fall past TINY_FALL_BP (a level-up
+    or death) and a first percentage need the EXP bar or the next capture to agree.
+    A level below the floor (79 reads as 70 or 7) counts as unreadable when the name matches and the percentage
+    carries on. Levels above the floor and every confirmation rule are left alone."""
+    layout = (record.get('localization') or {}).get('candidates') or [{}]
+    bp = percentage_bp(row)
+    if (layout[0].get('anchor_step', TINY_STEP) >= TINY_STEP or bp is None or not row['received_at']
+            or row['candidate'] or row['candidate_invalid']):
+        return record
+    step, dropped, pace = tiny_percentage_step(store, character, row)
+    agreed = bool(dropped and dropped[0] >= 0 and not quick(dropped, pace))
+    sure = agreed or (record['neural'].get('bar_check') or {}).get('agrees') is True
+    if step is None and (bp // 100 % 10 == 8 or not sure) or step and (
+            -TINY_FALL_BP < step[0] < 0 or step[0] <= -TINY_FALL_BP and not sure
+            or step[0] > 10 + TINY_RISE_BP * step[1] or quick(step, pace) and not agreed):
+        return {**record, 'neural': {**record['neural'], 'text': None}, 'percentage_only_candidate': None, 'parsed_diagnostic': None,
+                'status': 'malformed_or_unavailable', 'percentage_misread': dict(text=record['neural']['text'], bp=bp)}
     neural = row.get('neural_level') or {}
     low = {k: v for k, v in (('visual_level', row['visual_level']), ('neural_level', neural.get('level'))) if v is not None and v != floor}
-    layout = (record.get('localization') or {}).get('candidates') or [{}]
-    if (not low or floor is None or any(v > floor for v in low.values()) or layout[0].get('anchor_step', TINY_STEP) >= TINY_STEP
-            or row['candidate'] or row['candidate_invalid'] or row['crop_suspect'] or neural.get('source_complete') is False
-            or record.get('automatic_identity_risk') or store.resets_allowed(character)):
+    name = name_evidence(record, cached=True, rules=rules)
+    if (not low or floor is None or any(v > floor for v in low.values()) or not step or not 0 <= step[0] <= TINY_LEVEL_BP
+            or row['crop_suspect'] or neural.get('source_complete') is False or record.get('automatic_identity_risk')
+            or not name or not same_character_name(name['name'], label) or store.resets_allowed(character)):
         return record
-    name, bp = name_evidence(record, cached=True, rules=rules), percentage_bp(row)
-    if bp is None or not name or not same_character_name(name['name'], label):
-        return record
-    for (payload,) in store.db.execute('''SELECT payload_json FROM diagnostic_attempts
-            WHERE session_id IN (SELECT id FROM sessions WHERE character_id=?) ORDER BY id DESC LIMIT 30''', (character,)):
-        before = json.loads(payload)
-        last = percentage_bp(observation(before)) if before.get('current') else None
-        if last is not None:
-            gap = (datetime.fromisoformat(row['received_at']) - datetime.fromisoformat(before['received_at'])).total_seconds()
-            if 0 < gap <= TINY_LEVEL_SECONDS and 0 <= bp - last <= TINY_LEVEL_BP:
-                return {**record, **dict.fromkeys(low), 'level_misread': low,
-                        **({'visual_status': 'unavailable'} if 'visual_level' in low else {})}
-            break
-    return record
+    return {**record, **dict.fromkeys(low), 'level_misread': low,
+            **({'visual_status': 'unavailable'} if 'visual_level' in low else {})}
 
 
 def guard_level(store, character, record, *, support=None, rules=()):
@@ -315,7 +347,7 @@ def guard_level(store, character, record, *, support=None, rules=()):
             floor, proof = highest['level'], dict(level=highest['level'], received_at=highest['effective_at'],
                                                 basis='manual_admin', event_id=highest['event_id'])
     normalized = observation(record)
-    record = without_misread_tiny_level(store, character, owner['label'], record, normalized, floor, rules)
+    record = checked_tiny_reading(store, character, owner['label'], record, normalized, floor, rules)
     normalized = observation(record)
     neural=normalized.get('neural_level') or {}
     name=name_evidence(record, rules=rules)

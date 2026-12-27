@@ -332,5 +332,23 @@ Fifth version, from that stream's 533 captures over three hours:
 | Accepted with a percentage | 111 | 273 |
 | Time between those percentages: median, longest | 40 s, 49 min | 20 s, 10 min |
 
-Still wrong: a 9 in the units can read as 8 (89.53 as 88.59, five times in both columns), because the bar is only good to about 3 points, and tenths can too
-(94.92 as 94.34). Above about 97.5% the bar reads short (94 to 97), so those captures are mostly dropped.
+The table counts what the level guard accepted. The page shows fewer, because its own checks also withhold a repaired percentage without a level.
+
+Sixth version, **a gap beats a wrong number**. The bar is only good to about 3 points, so 89.12 as 88.12, 90.42 as 93.40 or 91.68 as 91.88 still
+passed; the page's decrease check hides a fall but accepts a rise. On a tiny HUD without an EXP number, `checked_tiny_reading`
+(`identity/character_automation.py`) now compares each percentage with the last accepted one, up to 30 minutes old, and drops it when it:
+
+- falls by less than 6 points (a larger fall, a level-up or death, needs the bar or the next capture to agree);
+- rises by more than 0.1 point plus twice the recent pace, until the next capture agrees, or by more than 90 points an hour in any case;
+- is the first one and has an 8 in the units, or neither the bar nor the next capture agrees with it.
+
+The dropped text is kept in `percentage_misread`. Cost: one indexed query per capture of such a HUD.
+
+| Percentages the page would show, more than 0.05 point wrong in brackets (PC replay) | Fourth version | Fifth | Sixth |
+| --- | --- | --- | --- |
+| The 533 captures (the rules were tuned on these) | 40 (3) | 125 (8) | 124 (0) |
+| 375 earlier captures, not used for tuning | | 64 (2) | 65 (0) |
+
+"Wrong" is measured against the smoothest rising line through the readings, not against the pictures. In the second row, 2x.xx readings were removed: they predate the bar
+check, which settles or drops them today. Another stream with a tiny, faster-moving HUD loses 4 of 166 percentages, all correct. A real loss under 6 points stays hidden until it is
+regained or 30 minutes pass. Above about 97.5% the bar reads short (94 to 97), so those captures are mostly dropped.
