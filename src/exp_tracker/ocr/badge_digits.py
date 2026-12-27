@@ -16,7 +16,7 @@ from .parsing import MAX_LEVEL
 
 MODEL = Path(__file__).parents[1] / 'data' / 'badge-digits.json'
 GATE = .9  # Every tile's top digit probability; errors began near .6 in cross-stream checks.
-MIN_TILE = 10  # Smaller tiles were too blurry to check by eye.
+MIN_TILE = 9  # At 8 px one read in eight was wrong (docs/badge-digits.md).
 
 
 @cache

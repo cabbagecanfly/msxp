@@ -262,3 +262,25 @@ gave 88.10 for 85.70. When HP is unreadable too, at least .06 step of the EXP te
 | 524 saved frames from other streams | | 3 more real bars placed, none lost or changed |
 
 Live results after deployment are not measured yet. Private cases: `samples/twitch/fixed-misreads/banner-labels/`.
+
+## A faded 7 on a tiny HUD (2026-12-27)
+
+Streamer_W streams a whole desktop at 720p, which leaves 72 px between the HP and MP labels. The bar was found, but:
+
+- **The level was held.** Its badge is 9 px tall and the badge model refused anything under 10. The jump from 63 to 79 needs two agreeing
+  reads close together, which took an hour. The limit is now 9 px ([badge digits](badge-digits.md#nine-pixel-tiles-2026-12-27)).
+- **The percentage was wrong.** The top of the 7 fades, so 74.35% read as `124.35X`: the bracket as `1`, the 7 as `2`, the `%` as `X`.
+  Once the level was accepted, the page showed 24.64% for 74.64%. No enlargement of the crop (12 sizes and filters) read the 7.
+
+`bar_checked()` compares the number with how full the yellow EXP bar is, only below `TINY_STEP`. A leading 2 becomes 7 when only 7x fits
+within 2.5 points; a number that fits neither way is dropped. `neural.bar_check` keeps the original text and `neural.raw` is unchanged.
+The bar cannot see wrong decimals (72.80 read as 72.00); those mostly read low, where the existing decrease rule holds them.
+
+| Check | Before | After |
+| --- | --- | --- |
+| 150 stored live texts, against the steady climb between clean reads (the bar simulated, up to 1.3 points off) | 30 right, 23 wrong | 58 right, 4-6 wrong |
+| 36 live frames: badge read / short scan enough | 18 / 11 | 33 / 25 |
+| Same frames: average time per capture | 1.29 s | 1.06 s |
+| 89 readings from other streams' frames shrunk to 72 and 80 px | 54 right, 3 wrong | 53 right, the same 3 wrong |
+
+The check takes 0.03 ms. Live results after deployment are not measured yet. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.

@@ -668,6 +668,34 @@ def test_covered_labels_need_the_badge_the_mp_bar_and_two_clean_agreeing_labels(
     assert hud.locate(covered_hud(monkeypatch,**change)[0])==[]
 
 
+def filled_bar(percent,step=72):
+    """The EXP bar of a tiny HUD, and the candidate that places it."""
+    image=Image.new('RGB',(300,60),(50,56,62));width=1.048*step
+    image.paste((190,190,190),(100,20,100+round(width),30))
+    if percent:image.paste((205,230,20),(100,20,100+round(width*percent/100),30))
+    return image,dict(anchor_step=step,anchors=dict(exp=dict(x=100,y=10)))
+
+
+@pytest.mark.parametrize('text,percent,step,expected',[
+    ('124.35X',74.35,72,'174.35%'),         # Live: the bracket read as 1, a faded 7 as 2, the % as X.
+    ('(24.42%)',74.42,72,'(74.42%)'),
+    ('124.35%',24.35,72,'124.35%'),         # A real 24 stays 24.
+    ('[69.04%]',69.04,72,'[69.04%]'),
+    ('120.14%',73.14,72,None),              # Two wrong digits: neither 20 nor 70 fits the bar.
+    ('160.04%',68.9,72,None),
+    ('124.35%',0,72,None),                  # No yellow in sight cannot settle 24 or 74,
+    ('[69.04%]',0,72,'[69.04%]'),           # and says nothing about the rest.
+    ('124.35X',74.35,109,'124.35X'),        # Normal-size HUDs are never touched.
+    ('1,234[24.35%]',74.35,72,'1,234[24.35%]'),
+    (None,74.35,72,None),
+])
+def test_the_exp_bar_settles_a_tiny_huds_faded_digits(text,percent,step,expected):
+    image,candidate=filled_bar(percent,step);response=dict(text=text)
+    checked=hud.bar_checked(image,candidate,response)
+    assert checked['text']==expected
+    assert (checked['bar_check']['original']==text) if expected!=text else checked is response
+
+
 def banner_hud(monkeypatch,text_rows=12,red=(200,10,10),blue=(5,150,225)):
     """Live: the streamer's own banner hides the tops of HP, MP and EXP, so OCR reads only LV."""
     step=160;x,y=300,300;left=x+round(1.9*step);image=Image.new('RGB',(1200,400),(50,56,62))

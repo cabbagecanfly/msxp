@@ -134,6 +134,7 @@ All original capture pixels are retained losslessly; generated RGBA/PGM files ca
 | Stretched status bar, 3 live frames at 720p | `samples/twitch/fixed-misreads/stretched-hud/` | In the data repository since `c532366a` |
 | Browser sharing bar over the MP and EXP labels, 3 frames at 1080p and 3 at 720p | `samples/twitch/fixed-misreads/covered-labels/` | In the data repository since `69709ef7` |
 | Stream banner over the HP, MP and EXP labels, 3 frames at 720p | `samples/twitch/fixed-misreads/banner-labels/` | In the data repository since `fe4167d7` |
+| Faded 7 on a tiny HUD, 3 frames at 720p | `samples/twitch/fixed-misreads/faded-seven/` | Not in the data repository yet; the frames are on the maintainer's PC |
 | Tail-less `y` status names, 2 frames at 1080p (2.7 MB) | `samples/twitch/fixed-misreads/untailed-y/` | Private fixture commit `4cb88aba`; restore with `msxp test-data`. Its `name_offsets` re-read each name with the crop moved a pixel or two; recreate with `tools/collect_hud_frames.py` from a name the OCR misreads by margin |
 | Safari browser replays (139 MB) | `samples/browser-tracker/safari-captures/` | Restore with `msxp test-data`; lossless HUD PNGs, original pickup archives and private labels |
 

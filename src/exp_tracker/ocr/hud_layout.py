@@ -8,7 +8,7 @@ import re
 
 from PIL import Image
 
-from exp_tracker.ocr.hud_locator import label,locate_from_tokens
+from exp_tracker.ocr.hud_locator import bar_checked,label,locate_from_tokens
 from exp_tracker.ocr.diagnostic_geometry import context_box
 from exp_tracker.ocr.recognition import _tokens
 from exp_tracker.ocr.exp_grammar import interpret_exp
@@ -250,7 +250,7 @@ class LayoutLocator:
             regions=found[0]['regions'];crop=image.crop(context_box(regions['exp'],image.size,2))
             crops=(crop,image.crop(regions['level'].pixels(*image.size))) if self.experimental else (crop,)
             # Confirmation is included in localization timing; compare total recognition time.
-            try:response=self.reader(*crops)
+            try:response=bar_checked(image,found[0],self.reader(*crops))
             except (OSError,RuntimeError,ValueError):return self.full(image,'field_failed')
             if not confirmed_field(response):return self.full(image,'imperfect_exp')
             self.cached=(self.key(crops),response);self.info.update(path='selective',reason='confirmed_field')

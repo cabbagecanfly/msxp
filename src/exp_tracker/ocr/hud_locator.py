@@ -24,6 +24,8 @@ from exp_tracker.ocr.recognition import _ocr, _read_field, _tokens, configure_te
 from exp_tracker.ocr.badge_digits import read_badge
 from exp_tracker.ocr.diagnostic_geometry import exp_vertical_origin, level_tile_box
 
+BAR_TOLERANCE = 2.5  # Percentage points between the EXP bar and its number; one pixel of a tiny bar is 1.3.
+
 
 def label(token):
     # Sparse OCR sometimes merges a label with its following value (e.g. MP5/5).
@@ -190,6 +192,33 @@ def hp_gauge(pixels,left,right,y):
     for x in range(left,right):
         if max(pixels[x-1,y])<110 and min(pixels[x,y])>=200 and all(pink(*pixels[n,y]) for n in range(x+3,x+7)):return x
     return bar_start(pixels,left,right,y,lambda r,g,b:r>=110 and r>2.5*max(g,b))
+
+
+def exp_bar_percent(image,candidate):
+    """How full the yellow EXP bar is, to about 2 points; None when no yellow starts under the label."""
+    exp,step=candidate['anchors']['exp'],candidate['anchor_step']
+    x,y=exp['x'],round(exp['y']+.21*step)
+    if not 0<=y<image.height:return None
+    left,right=max(0,round(x-.06*step)),min(image.width,round(x+1.06*step))
+    pixels=image.crop((left,y,right,y+1)).convert('RGB').load()
+    yellow=[n for n in range(right-left) if pixels[n,0][1]>=120 and pixels[n,0][0]>90 and pixels[n,0][1]>1.6*pixels[n,0][2]]
+    if not yellow or yellow[0]>.16*step:return None
+    return min(100.,100*(yellow[-1]+1-yellow[0])/(1.048*step))
+
+
+def bar_checked(image,candidate,response):
+    """On a tiny HUD a faded 7 reads as 2 and the % as an X ('[74.35%]' as '124.35X'). The EXP bar tells 74 from 24;
+    a percentage it contradicts is dropped, never guessed. The original text stays in bar_check."""
+    text=response.get('text') if isinstance(response,dict) else None
+    if not isinstance(text,str) or candidate.get('anchor_step',TINY_STEP)>=TINY_STEP:return response
+    field=re.fullmatch(r'([\[(1])([1-9][0-9])(\.[0-9]{2})[%Xx\u00d7]([\])1Il|]?)',text)
+    if not field:return response
+    bar=exp_bar_percent(image,candidate)
+    options=[field[2]]+(['7'+field[2][1]] if field[2][0]=='2' else [])
+    fits=[d for d in options if abs(float(d+field[3])-bar)<=BAR_TOLERANCE] if bar is not None else options if len(options)==1 else []
+    checked=f'{field[1]}{fits[0]}{field[3]}%{field[4]}' if fits else None
+    if checked==text:return response
+    return {**response,'text':checked,'bar_check':dict(original=text,bar_percent=None if bar is None else round(bar,1))}
 
 
 def covered_layouts(image,tokens):

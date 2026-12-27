@@ -27,7 +27,7 @@ from exp_tracker.runtime.video import CaptureError, Source, VideoSession
 from exp_tracker.ocr.diagnostic_types import parse_percentage_only, partial_percentage
 from exp_tracker.storage.store import Store
 from exp_tracker.history.diagnostics import Diagnostics
-from exp_tracker.ocr.hud_locator import CachedLocator, locate, level_reading
+from exp_tracker.ocr.hud_locator import CachedLocator, bar_checked, locate, level_reading
 from exp_tracker.ocr.diagnostic_geometry import context_box
 from exp_tracker.ocr.diagnostic_ocr import bracketed_pair, interpret
 from exp_tracker.evidence.exp_consistency import infer_levels
@@ -256,6 +256,7 @@ def analyze(frame, requirements, read_line, *, max_age=15, locator=locate,
     started = clock()
     try:
         response=read_line(crop,level_crop) if experimental_neural_level else read_line(crop)
+        response=bar_checked(image,candidates[0],response)
         result['neural']=dict(response)
         if experimental_neural_level:
             value=result['neural'].pop('neural_level',None)

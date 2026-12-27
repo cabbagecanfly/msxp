@@ -19,7 +19,7 @@ can only confirm a level from the badge, waited for five neural votes. Measured 
 
 1. The orange tiles' bounding box (`level_tile_box`) is split into equal cells. The cell
    count is the one (1-3) whose cells are near-square. A box touching the crop edge
-   (`clipped`), tiles under 10 px tall (`too_small`) and other widths (`tile_count`) are refused.
+   (`clipped`), tiles under 9 px tall (`too_small`) and other widths (`tile_count`) are refused.
 2. Each cell's white ink (RGB minimum, so the orange goes dark) is cropped to the ink's own
    box. Edge rows and columns with fewer than 2 ink pixels are tile-border specks and are
    dropped. The ink is scaled to 12 px tall, centred in a 12x12 grid and normalised. Scaling
@@ -83,6 +83,18 @@ lower bound.
 
 Where the model is unsure, Tesseract still reads about half of the badges, so it stays as
 the fallback. Across the cross-stream folds it was right on 45 and wrong on 2 of those badges.
+
+## Nine-pixel tiles (2026-12-27)
+
+The checked badges were shrunk to small tile heights (bicubic and bilinear) and read again:
+
+| Tile height | Read right | Read wrong | Not read |
+| --- | ---: | ---: | ---: |
+| 9 px (every badge) | 2,319 | 41 (1.7% of reads) | 850 |
+| 8 px (every third badge) | 516 | 70 (12% of reads) | 581 |
+
+So 9 px tiles are read and 8 px ones refused. These include badges the model trained on. A wrong read cannot change a level alone: the neural reader
+must agree, on two captures.
 
 ## What changes for tracking
 
