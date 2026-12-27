@@ -252,7 +252,8 @@ class LayoutLocator:
             # Confirmation is included in localization timing; compare total recognition time.
             try:response=bar_checked(image,found[0],self.reader(*crops))
             except (OSError,RuntimeError,ValueError):return self.full(image,'field_failed')
-            if not confirmed_field(response):return self.full(image,'imperfect_exp')
+            # A number the EXP bar already judged reads no better after a full scan.
+            if not confirmed_field(response) and not (response or {}).get('bar_check'):return self.full(image,'imperfect_exp')
             self.cached=(self.key(crops),response);self.info.update(path='selective',reason='confirmed_field')
             return found
         finally:

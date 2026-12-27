@@ -299,4 +299,9 @@ a number, so three things changed the same night:
 | 210 stored live texts against the median of their neighbours (bar simulated, up to 1.4 points off) | 37 right, 32 off | 140 right, 24-30 off (some of these are errors of the median) |
 | 22 live frames with a blinking MP bar: bar found | most missing | 17 |
 
-Live results of the second version are not measured yet. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.
+Past 78% the second version refused everything, because a faded 8 reads as 0 (`170.41%` for 78.41%), as a 3 sometimes does. The third version lets
+the bar choose 0, 3 or 8 for the units digit when only one fits. The bar cannot see the decimals (78.84 read as `170.04`), so a faded read with
+0 tenths is skipped: at about 0.1 point a minute that is a gap of a minute or two. Reads with clean square brackets keep their digits.
+No other crop, scale or filter (7 tried on 14 frames) read the 8. A 9 read as 0 (seen at 69.0x) can still come out one point low.
+
+Live results of the third version are not measured yet. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.

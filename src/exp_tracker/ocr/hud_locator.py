@@ -25,6 +25,7 @@ from exp_tracker.ocr.badge_digits import read_badge
 from exp_tracker.ocr.diagnostic_geometry import exp_vertical_origin, level_tile_box
 
 BAR_TOLERANCE = 3  # Percentage points between the EXP bar and its number; the 2 px colour blocks of a tiny bar are 2.7.
+FADED_TENS, FADED_UNITS = {'2': '27'}, {'0': '038'}  # Digit read: digits it can be on a tiny HUD (live, 2026-12-27).
 
 
 def label(token):
@@ -207,17 +208,19 @@ def exp_bar_percent(image,candidate):
 
 
 def bar_checked(image,candidate,response):
-    """On a tiny HUD a faded 7 reads as 2 and the % as an X ('[74.35%]' as '124.35X'). The EXP bar tells 74 from 24;
+    """On a tiny HUD a faded 7 reads as 2, a 3 or 8 as 0, and the % as an X ('[74.35%]' as '124.35X'). The EXP bar tells 74 from 24;
     a percentage it contradicts is dropped, never guessed. One it agrees with may also have a garbled bracket or %, and
     needs a lower OCR score (diagnostic_log). The original text stays in bar_check."""
     text=response.get('text') if isinstance(response,dict) else None
     if not isinstance(text,str) or candidate.get('anchor_step',TINY_STEP)>=TINY_STEP:return response
     clean=re.fullmatch(r'([\[(1])([1-9][0-9])(\.[0-9]{2})[%Xx\u00d7]([\])1Il|]?)',text)
     field=clean or re.fullmatch(r'([\[(10]?)([1-9][0-9])(\.[0-9]{2})(.{1,3})',text)
+    faded=not re.fullmatch(r'\[.+%\]',text)  # Clean brackets come from text sharp enough to trust its 0s.
     bar=exp_bar_percent(image,candidate) if field else None
-    if not field or bar is None and not (clean and field[2][0]=='2'):return response
-    options=[field[2]]+(['7'+field[2][1]] if field[2][0]=='2' else [])
+    if not field or bar is None and not (clean and field[2][0] in FADED_TENS):return response
+    options=[a+b for a in FADED_TENS.get(field[2][0],field[2][0]) for b in (FADED_UNITS.get(field[2][1],field[2][1]) if faded else field[2][1])]
     fits=[d for d in options if bar is not None and abs(float(d+field[3])-bar)<=BAR_TOLERANCE]
+    if len(fits)>1 or faded and field[3][1]=='0':fits=[]  # 70 and 73 can both fit; the bar cannot tell .04 from .84.
     before,after=(clean[1],clean[4]) if clean else ('1','')  # '1DD.DD%' is the repaired form every later check knows.
     return {**response,'text':f'{before}{fits[0]}{field[3]}%{after}' if fits else None,
             'bar_check':dict(original=text,bar_percent=None if bar is None else round(bar,1),agrees=bool(fits))}
