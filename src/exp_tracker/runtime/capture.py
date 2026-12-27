@@ -27,6 +27,7 @@ from exp_tracker.runtime.video import CaptureError, Source, VideoSession
 from exp_tracker.ocr.diagnostic_types import parse_percentage_only, partial_percentage
 from exp_tracker.storage.store import Store
 from exp_tracker.history.diagnostics import Diagnostics
+from exp_tracker.ocr import hud_spotter
 from exp_tracker.ocr.hud_locator import CachedLocator, bar_checked, locate, level_reading
 from exp_tracker.ocr.diagnostic_geometry import context_box
 from exp_tracker.ocr.diagnostic_ocr import bracketed_pair, interpret
@@ -124,6 +125,10 @@ class ResidentNeural:
             self._stop(command)
 
 
+def neural_command(python, experimental):
+    return [str(python),str(ROOT/'src/exp_tracker/ocr/neural_worker.py'),*(['--experimental-neural-level'] if experimental else [])]
+
+
 def neural_line(crop, python, timeout, level_crop=None, *, experimental_neural_level=False, resident=None, metrics=None):
     invalid_level=False
     try:
@@ -136,9 +141,7 @@ def neural_line(crop, python, timeout, level_crop=None, *, experimental_neural_l
         except ValueError:
             raise CaptureError('exp_crop_exceeds_limit') from None
         invalid_level=True
-    command=[str(python),str(ROOT/'src/exp_tracker/ocr/neural_worker.py')]
-    if experimental_neural_level:
-        command.append('--experimental-neural-level')
+    command=neural_command(python,experimental_neural_level)
     started=time.monotonic()
     if resident is not None:
         stdout=resident(command,payload,timeout,**({'metrics':metrics} if metrics is not None else {}))
@@ -443,7 +446,12 @@ def capture_attempt(args, source, requirements, index, *, seek=None, session_fac
                 if hud_cache is not None:
                     if identity is not None and identity.needs_confirmation():hud_cache.doubt=True
                     region=(lambda image,box:layout_region(tesseract,image,box,ocr)) if layout is not None else None
-                    options['locator']=lambda image:hud_cache(image,full=layout,region=region)
+                    full=layout
+                    if layout is not None and resident is not None:
+                        score=lambda image:hud_spotter.ask(image,resident,neural_command(args.ocr_python,experimental),args.ocr_timeout)
+                        hud_cache.spotted.info=None
+                        full=lambda image:hud_cache.spotted(image,layout,score)
+                    options['locator']=lambda image:hud_cache(image,full=full,region=region)
                 try:
                     analyzed = analyze_frame(frame, requirements, reader,
                         max_age=args.max_age,
@@ -454,6 +462,10 @@ def capture_attempt(args, source, requirements, index, *, seek=None, session_fac
                 if layout is not None:
                     analyzed['hud_layout']=(layout.info if layout.info['reason']!='not_run' else
                                             dict(path='cached_region',reason='seed_confirmed',pages=[]))
+                    look=hud_cache.spotted.info if hud_cache is not None else None
+                    if look:
+                        if look['skipped']:analyzed['hud_layout']=dict(path='look',reason='no_bar_seen',pages=[])
+                        analyzed['hud_layout']['look']=look
                 if hud_cache is not None:hud_cache.doubt=identity_doubt(analyzed.get('character_name'))
             record['timings'].update(analyzed.pop('timings'))
             record.update(analyzed)

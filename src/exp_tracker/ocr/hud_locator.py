@@ -22,6 +22,7 @@ from exp_tracker.ocr.models import Region, TINY_STEP
 from exp_tracker.ocr.parsing import parse_level
 from exp_tracker.ocr.recognition import _ocr, _read_field, _tokens, configure_tesseract, ocr_engine
 from exp_tracker.ocr.badge_digits import read_badge
+from exp_tracker.ocr.hud_spotter import SpottedSearch
 from exp_tracker.ocr.diagnostic_geometry import exp_vertical_origin, level_tile_box
 
 BAR_TOLERANCE = 3  # Percentage points between the EXP bar and its number; the 2 px colour blocks of a tiny bar are 2.7.
@@ -425,6 +426,7 @@ class CachedLocator:
     def __init__(self, refresh_seconds, *, clock=time.monotonic, scan=locate):
         self.refresh_seconds,self.clock,self.scan=refresh_seconds,clock,scan
         self.seed=None;self.doubt=False
+        self.spotted=SpottedSearch()  # Capture may put it in front of `full`.
 
     def __call__(self, image, full=None, region=None):
         now=self.clock()

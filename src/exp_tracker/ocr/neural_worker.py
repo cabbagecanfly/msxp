@@ -13,6 +13,7 @@ import time
 # The isolated OCR environment does not install the tracker package.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from exp_tracker.ocr import hud_spotter
 from exp_tracker.ocr.ocr_protocol import MAX_REQUEST, EXP_SIZE, LEVEL_SIZE, load_crop, unpack, empty_level, level_result
 
 
@@ -161,6 +162,9 @@ def main():
         hashes={kind: hashlib.sha256(path.read_bytes()).hexdigest() for kind, path in paths.items()}
 
         def answer(payload, **extra):
+            if payload[:4]==hud_spotter.MAGIC:
+                out.write(json.dumps(hud_spotter.answer(payload),allow_nan=False)+'\n'); out.flush()
+                return
             exp_payload,level_payload=unpack(payload)
             image=load_crop(exp_payload,EXP_SIZE)
             result = dict(**recognize_fields(engine,image,level_payload,experimental=args.experimental_neural_level),

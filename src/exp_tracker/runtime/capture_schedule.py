@@ -46,7 +46,8 @@ def update_hud_backoff(lane, record, attempt_start):
     lane['effective_interval']=max(lane['args'].interval,MISSING_HUD_RECHECK_SECONDS) if slow else lane['args'].interval
     # In backoff, skip full-page OCR of label-less frames except once per MISSING_HUD_FULL_CHECK_SECONDS.
     pages=(record.get('hud_layout') or {}).get('pages') or []
-    if not slow or not any(page.get('reason')=='no_labels_skipped' for page in pages):
+    looked_only=(record.get('hud_layout') or {}).get('path')=='look'  # Not a full check: the next bar seen gets one.
+    if not slow or not looked_only and not any(page.get('reason')=='no_labels_skipped' for page in pages):
         lane['full_check_at']=attempt_start
     if 'options' in lane:
         lane['options']['selective_only']=(slow and attempt_start+lane['effective_interval']-lane['full_check_at']
