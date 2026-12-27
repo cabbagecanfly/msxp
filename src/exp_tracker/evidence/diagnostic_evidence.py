@@ -112,6 +112,12 @@ def _percentage(row, full):
     return pct['percentage'] if pct else None
 
 
+def percentage_bp(row):
+    """The percentage an observation() row shows, in hundredths of a point."""
+    pct = _percentage(row, full_reading(row))
+    return int(Decimal(pct) * 100) if pct else None
+
+
 def _forward(state, s):
     return ((s['bp'] is None or state['bp'] is None or 0 <= s['bp'] - state['bp'] < LARGE_CHANGE_BP)
         and (s['exp'] is None or state['exp'] is None or s['exp'] >= state['exp']))

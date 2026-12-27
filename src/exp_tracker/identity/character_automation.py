@@ -8,11 +8,11 @@ import math
 import re
 import sys
 
-from ..evidence.diagnostic_evidence import project, consistency, full_reading, CONFIRM_GAP_SECONDS, NEURAL_SEED_SCORE, WRAP_TO_BP
+from ..evidence.diagnostic_evidence import project, consistency, full_reading, percentage_bp, CONFIRM_GAP_SECONDS, NEURAL_SEED_SCORE, WRAP_TO_BP
 from ..history.diagnostics import Diagnostics, HELD_ENVELOPE, encoded, identity_held
 from .jobs import match, min_level, tier
 from ..evidence.manual import active
-from ..ocr.models import PLACEHOLDER_CHARACTER, nearly_spells, same_character_name, split_w
+from ..ocr.models import PLACEHOLDER_CHARACTER, TINY_STEP, nearly_spells, same_character_name, split_w
 from ..ocr.name_glyphs import validated as glyph_name, MIN_SCORE as GLYPH_MIN_SCORE
 from ..ocr.parsing import parse_level
 from ..evidence.diagnostic_log import observation
@@ -28,6 +28,7 @@ NEURAL_PERCENTAGE_SCORE = .99
 # Opt-in resets (store.resets_allowed): RESET_SAMPLES frames at least RESET_MIN_SECONDS apart in total, with levels that
 # never fall, each at most half the old level or proven by its EXP pair (leveled off stream; a one-digit misread is not).
 RESET_SAMPLES, RESET_MIN_SECONDS, RESET_GAP_SECONDS = 3, 40, 300
+TINY_LEVEL_SECONDS, TINY_LEVEL_BP = 600, 100  # How far a tiny HUD's percentage may be from the last accepted one.
 JOB_GAP_SECONDS = 300  # Job reads are a minute or more apart, so two agreeing ones may span several captures.
 
 
@@ -236,6 +237,33 @@ def reset_chain(chain, vote):
     return votes + [vote]
 
 
+def without_misread_tiny_level(store, character, label, record, row, floor, rules):
+    """A ~9 px badge often reads 79 as 70 or 7, and a percentage-only HUD has no EXP pair to disprove it. Below the
+    floor it counts as unreadable when the name matches and the percentage carries on from the last accepted frame.
+    Levels above the floor, falling percentages and every confirmation rule are left alone."""
+    neural = row.get('neural_level') or {}
+    low = {k: v for k, v in (('visual_level', row['visual_level']), ('neural_level', neural.get('level'))) if v is not None and v != floor}
+    layout = (record.get('localization') or {}).get('candidates') or [{}]
+    if (not low or floor is None or any(v > floor for v in low.values()) or layout[0].get('anchor_step', TINY_STEP) >= TINY_STEP
+            or row['candidate'] or row['candidate_invalid'] or row['crop_suspect'] or neural.get('source_complete') is False
+            or record.get('automatic_identity_risk') or store.resets_allowed(character)):
+        return record
+    name, bp = name_evidence(record, cached=True, rules=rules), percentage_bp(row)
+    if bp is None or not name or not same_character_name(name['name'], label):
+        return record
+    for (payload,) in store.db.execute('''SELECT payload_json FROM diagnostic_attempts
+            WHERE session_id IN (SELECT id FROM sessions WHERE character_id=?) ORDER BY id DESC LIMIT 30''', (character,)):
+        before = json.loads(payload)
+        last = percentage_bp(observation(before)) if before.get('current') else None
+        if last is not None:
+            gap = (datetime.fromisoformat(row['received_at']) - datetime.fromisoformat(before['received_at'])).total_seconds()
+            if 0 < gap <= TINY_LEVEL_SECONDS and 0 <= bp - last <= TINY_LEVEL_BP:
+                return {**record, **dict.fromkeys(low), 'level_misread': low,
+                        **({'visual_status': 'unavailable'} if 'visual_level' in low else {})}
+            break
+    return record
+
+
 def guard_level(store, character, record, *, support=None, rules=()):
     """Persistent monotone floor with bounded independent level confirmation."""
     if 'level_hold' in record and record.get('current') is False:
@@ -286,6 +314,8 @@ def guard_level(store, character, record, *, support=None, rules=()):
         if floor is None or highest['level'] > floor:
             floor, proof = highest['level'], dict(level=highest['level'], received_at=highest['effective_at'],
                                                 basis='manual_admin', event_id=highest['event_id'])
+    normalized = observation(record)
+    record = without_misread_tiny_level(store, character, owner['label'], record, normalized, floor, rules)
     normalized = observation(record)
     neural=normalized.get('neural_level') or {}
     name=name_evidence(record, rules=rules)

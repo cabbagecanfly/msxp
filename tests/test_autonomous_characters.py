@@ -1478,3 +1478,58 @@ def test_a_lone_misread_between_accepted_frames_stays_held(auto):
     assert store.db.execute('SELECT COUNT(*) FROM level_releases').fetchone()[0]==1  # Frame 5 only (6 confirmed Lv. 31).
     payload=json.loads(store.db.execute('SELECT payload_json FROM diagnostic_attempts WHERE attempt_index=3').fetchone()[0])
     assert 'level_hold' in payload
+
+
+def tiny_record(index,text,visual=None,neural=None,*,step=72,seconds=None):
+    """A percentage-only capture of a tiny HUD, whose ~9 px level badge is often misread."""
+    value=record(index,level=57,at=AT+timedelta(seconds=index*20 if seconds is None else seconds))
+    value.update(status='diagnostic_percentage_only',candidate=None,neural=dict(text=text),visual_level=visual,
+        visual_status='available' if visual else 'unavailable',localization=dict(count=1,candidates=[dict(anchor_step=step)]),
+        neural_level=dict(level=neural,text=str(neural),status='numeric_candidate',score=.98,preprocessing='neutral4') if neural else None)
+    return value
+
+
+@pytest.mark.parametrize('text,change,accepted',[
+    ('[83.53%]',dict(neural=50),True),                        # Live: 79 read as 70 or 7 beside a percentage that carries on.
+    ('[83.53%]',dict(visual=57,neural=5),True),
+    ('[83.53%]',dict(visual=50,neural=50),True),
+    ('[83.50%]',dict(neural=50),True),                        # No gain yet.
+    ('[83.53%]',dict(neural=50,step=109),False),              # Normal-size HUDs keep the old rule.
+    ('[83.49%]',dict(neural=50),False),                       # A falling percentage can be a death, a level-up or a new character.
+    ('[84.51%]',dict(neural=50),False),
+    ('[0.30%]',dict(neural=50),False),
+    ('unreadable',dict(neural=50),False),
+    ('[83.53%]',dict(neural=99),False),                       # Above the floor still needs its confirmations.
+    ('[83.53%]',dict(visual=99,neural=50),False),
+    ('[83.53%]',dict(neural=50,seconds=700),False),
+])
+def test_a_tiny_badges_too_low_level_is_unreadable_when_the_percentage_carries_on(auto,text,change,accepted):
+    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57])
+    assert policy.append('first',tiny_record(3,'[83.50%]',57,57),'unused',config())['record']['current']
+    result=policy.append('first',tiny_record(4,text,**change),'unused',config())['record']
+    assert result['current'] is accepted
+    assert store.db.execute('SELECT level FROM character_level_guard').fetchone()[0]==57
+    if accepted:
+        assert result['level_misread']=={k:v for k,v in (('visual_level',change.get('visual')),('neural_level',change['neural'])) if v not in (None,57)}
+        assert Diagnostics(store).snapshot('alpha',now=AT+timedelta(seconds=81))['percentage_progress']['latest_percentage']['percentage']==text[1:-2]
+    else:assert 'level_hold' in result and 'level_misread' not in result
+
+
+def test_a_tiny_huds_low_level_needs_the_right_name_and_no_allowed_resets(auto):
+    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57])
+    policy.append('first',tiny_record(3,'[83.50%]',57,57),'unused',config())
+    cid=store._channel('alpha')['selected_character_id'];value=tiny_record(4,'[83.53%]',neural=50)
+    from exp_tracker.identity.character_automation import guard_level
+    nameless=deepcopy(value);nameless['character_name']=dict(evidence=dict(status='unreadable_or_conflicting'))
+    assert not guard_level(store,cid,nameless)['current'] and guard_level(store,cid,value)['current']
+    store.resets_allowed=lambda character:True
+    assert not guard_level(store,cid,value)['current']
+
+
+def test_a_tiny_hud_still_levels_up_on_the_usual_two_agreeing_captures(auto):
+    _,store,policy=auto;sequence(auto,['Alpha','Alpha'],levels=[57,57])
+    policy.append('first',tiny_record(3,'[99.90%]',57,57),'unused',config())
+    results=[policy.append('first',tiny_record(4+i,text,visual,neural),'unused',config())['record']['current']
+             for i,(text,visual,neural) in enumerate((('[0.10%]',None,50),('[0.14%]',58,58),('[0.18%]',58,58),('[0.22%]',None,50)))]
+    assert results==[False,False,True,True]
+    assert store.db.execute('SELECT level FROM character_level_guard').fetchone()[0]==58

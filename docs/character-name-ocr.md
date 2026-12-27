@@ -1209,7 +1209,12 @@ and the stored record keeps both readings. Live 2026-10-24, Streamer_I: Tesserac
 Lv. 19 as 13 twice beside neural 19 (601 [3.60%] is 14.3% at Lv. 13), which reset the
 level-up twice; replaying those attempts through the guard confirms Lv. 19 two minutes
 sooner. A lower frame whose pair fits the lower level, or that has no strict pair, is
-still held. An empty
+still held.
+A second exception (`without_misread_tiny_level`, 2026-12-27) covers tiny HUDs (HP to MP under 90 px) that show only a percentage, so no
+pair can disprove the level. Every too-low reader level counts as unreadable when the name matches the character, the percentage is 0 to 1 point
+above the last accepted one, and that is at most 10 minutes old. It never moves the floor. Levels above the floor, falling
+percentages and characters with resets allowed keep the ordinary rules. The record keeps the ignored levels in `level_misread`.
+An empty
 new session displays the dated validated level without inventing EXP or pace.
 
 Initial OCR validation and higher levels normally require two distinct, increasing frames
