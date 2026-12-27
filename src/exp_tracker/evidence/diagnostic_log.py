@@ -19,6 +19,7 @@ MAX_LINE = 64 * 1024
 MAX_LINES = 512
 MAX_ROWS = 120
 MIN_EXP_OCR_SCORE = .85
+BAR_EXP_OCR_SCORE = .75  # When the EXP bar agrees with the number (hud_locator.bar_checked).
 STATUSES = {'diagnostic_pair', 'diagnostic_percentage_only', 'malformed_or_unavailable', 'stale_local_frame',
             'capture_failed', 'recognition_failed', 'unavailable'}
 REASONS = {'missing_hud', 'multiple_huds', 'local_receipt_age_exceeded', 'strict_pair_unavailable',
@@ -96,7 +97,9 @@ def observation(row):
     scores = raw.get('scores')
     score = number(scores[0], 1) if isinstance(scores, list) and len(scores) == 1 else None
     # Old logs without score metadata retain their existing interpretation.
-    score_eligible = 'scores' not in raw or score is not None and score >= MIN_EXP_OCR_SCORE
+    bar = neural.get('bar_check') if isinstance(neural.get('bar_check'), dict) else {}
+    score_eligible = 'scores' not in raw or score is not None and score >= (
+        BAR_EXP_OCR_SCORE if bar.get('agrees') is True else MIN_EXP_OCR_SCORE)
     candidate = row.get('candidate')
     pair = None
     if isinstance(candidate, list) and len(candidate) == 2 and type(candidate[0]) is int and 0 <= candidate[0] <= 2**63-1:

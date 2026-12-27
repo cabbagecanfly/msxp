@@ -24,7 +24,7 @@ from exp_tracker.ocr.recognition import _ocr, _read_field, _tokens, configure_te
 from exp_tracker.ocr.badge_digits import read_badge
 from exp_tracker.ocr.diagnostic_geometry import exp_vertical_origin, level_tile_box
 
-BAR_TOLERANCE = 2.5  # Percentage points between the EXP bar and its number; one pixel of a tiny bar is 1.3.
+BAR_TOLERANCE = 3  # Percentage points between the EXP bar and its number; the 2 px colour blocks of a tiny bar are 2.7.
 
 
 def label(token):
@@ -203,22 +203,24 @@ def exp_bar_percent(image,candidate):
     pixels=image.crop((left,y,right,y+1)).convert('RGB').load()
     yellow=[n for n in range(right-left) if pixels[n,0][1]>=120 and pixels[n,0][0]>90 and pixels[n,0][1]>1.6*pixels[n,0][2]]
     if not yellow or yellow[0]>.16*step:return None
-    return min(100.,100*(yellow[-1]+1-yellow[0])/(1.048*step))
+    return min(100.,100*(yellow[-1]-yellow[0])/(1.048*step))  # Video colour comes in 2 px blocks: the end reads up to 2 px late.
 
 
 def bar_checked(image,candidate,response):
     """On a tiny HUD a faded 7 reads as 2 and the % as an X ('[74.35%]' as '124.35X'). The EXP bar tells 74 from 24;
-    a percentage it contradicts is dropped, never guessed. The original text stays in bar_check."""
+    a percentage it contradicts is dropped, never guessed. One it agrees with may also have a garbled bracket or %, and
+    needs a lower OCR score (diagnostic_log). The original text stays in bar_check."""
     text=response.get('text') if isinstance(response,dict) else None
     if not isinstance(text,str) or candidate.get('anchor_step',TINY_STEP)>=TINY_STEP:return response
-    field=re.fullmatch(r'([\[(1])([1-9][0-9])(\.[0-9]{2})[%Xx\u00d7]([\])1Il|]?)',text)
-    if not field:return response
-    bar=exp_bar_percent(image,candidate)
+    clean=re.fullmatch(r'([\[(1])([1-9][0-9])(\.[0-9]{2})[%Xx\u00d7]([\])1Il|]?)',text)
+    field=clean or re.fullmatch(r'([\[(10]?)([1-9][0-9])(\.[0-9]{2})(.{1,3})',text)
+    bar=exp_bar_percent(image,candidate) if field else None
+    if not field or bar is None and not (clean and field[2][0]=='2'):return response
     options=[field[2]]+(['7'+field[2][1]] if field[2][0]=='2' else [])
-    fits=[d for d in options if abs(float(d+field[3])-bar)<=BAR_TOLERANCE] if bar is not None else options if len(options)==1 else []
-    checked=f'{field[1]}{fits[0]}{field[3]}%{field[4]}' if fits else None
-    if checked==text:return response
-    return {**response,'text':checked,'bar_check':dict(original=text,bar_percent=None if bar is None else round(bar,1))}
+    fits=[d for d in options if bar is not None and abs(float(d+field[3])-bar)<=BAR_TOLERANCE]
+    before,after=(clean[1],clean[4]) if clean else ('1','')  # '1DD.DD%' is the repaired form every later check knows.
+    return {**response,'text':f'{before}{fits[0]}{field[3]}%{after}' if fits else None,
+            'bar_check':dict(original=text,bar_percent=None if bar is None else round(bar,1),agrees=bool(fits))}
 
 
 def covered_layouts(image,tokens):
@@ -277,7 +279,9 @@ def tiny_layouts(image,tokens):
         if y>=height:continue
         red=start(left,right,y,lambda r,g,b:r>=110 and r>2.5*max(g,b))
         if red is None:continue
-        blue=start(red+40,red+TINY_STEP,y,mp_blue)
+        # A low MP bar blinks pale or black; then a clean MP label on the same row marks where it starts.
+        blue=start(red+40,red+TINY_STEP,y,mp_blue) or next((round(t['x']) for t in tokens if re.fullmatch('MP[.:]?',t['text'])
+            and red+40<=t['x']<red+TINY_STEP and t['height']<=.12*TINY_STEP and abs(t['y']+.21*(t['x']-red)-y)<=.05*TINY_STEP),None)
         if blue is None:continue
         step=blue-red
         if name=='LV':

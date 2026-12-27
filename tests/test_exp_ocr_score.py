@@ -65,3 +65,9 @@ def test_low_score_keeps_last_reading_and_cannot_seed_history_spike(tracking):
     saved = [json.loads(row[0]) for row in store.db.execute('SELECT payload_json FROM diagnostic_attempts ORDER BY id')]
     assert saved[0]['neural']['raw']['scores'] == [.84805]
     assert not store.db.execute('SELECT 1 FROM observations').fetchone()
+
+
+@pytest.mark.parametrize('score,agrees,eligible', [(.75, True, True), (.74, True, False), (.84, False, False), (.84, None, False)])
+def test_an_agreeing_exp_bar_lowers_the_score_a_tiny_hud_needs(score, agrees, eligible):
+    row = observation(dict(neural=dict(text='175.00%', raw=dict(scores=[score]), bar_check=dict(agrees=agrees))))
+    assert row['exp_ocr_eligible'] is eligible

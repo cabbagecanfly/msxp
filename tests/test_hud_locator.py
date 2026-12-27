@@ -615,6 +615,16 @@ def test_a_tiny_hud_is_placed_from_its_lv_label_badge_and_bars(monkeypatch):
     assert found[0]['regions']['exp'].x0==pytest.approx((red+2.26*72)/900)
 
 
+def test_a_blinking_mp_bar_is_placed_from_its_label(monkeypatch):
+    image,red=tiny_hud(monkeypatch,blue=False)
+    tokens=[*hud.scan(image)[0],dict(text='MP',x=red+72,y=296,width=11,height=6.3,confidence=.6)]
+    monkeypatch.setattr(hud,'scan',lambda *args,**kwargs:[tokens,[]])
+    found=hud.locate(image)
+    assert len(found)==1 and found[0]['anchor_step']==72
+    tokens[-1]['y']=270  # Another row is no evidence.
+    assert hud.locate(image)==[]
+
+
 @pytest.mark.parametrize('change',[dict(badge=False),dict(blue=False),dict(step=110)])
 def test_tiny_hud_recovery_needs_every_landmark_and_never_reads_a_normal_size_hud(monkeypatch,change):
     assert hud.locate(tiny_hud(monkeypatch,**change)[0])==[]
@@ -681,10 +691,14 @@ def filled_bar(percent,step=72):
     ('(24.42%)',74.42,72,'(74.42%)'),
     ('124.35%',24.35,72,'124.35%'),         # A real 24 stays 24.
     ('[69.04%]',69.04,72,'[69.04%]'),
-    ('120.14%',73.14,72,None),              # Two wrong digits: neither 20 nor 70 fits the bar.
+    ('172.02%1',77.02,72,None),             # Live: another digit wrong too, 5 points from the bar.
     ('160.04%',68.9,72,None),
     ('124.35%',0,72,None),                  # No yellow in sight cannot settle 24 or 74,
     ('[69.04%]',0,72,'[69.04%]'),           # and says nothing about the rest.
+    ('176.38%41',76.38,72,'176.38%'),       # Garbled around whole digits: usable only because the bar agrees.
+    ('75.40%',75.4,72,'175.40%'),
+    ('176.38%41',60,72,None),
+    ('176.38%41',0,72,'176.38%41'),
     ('124.35X',74.35,109,'124.35X'),        # Normal-size HUDs are never touched.
     ('1,234[24.35%]',74.35,72,'1,234[24.35%]'),
     (None,74.35,72,None),
@@ -693,7 +707,8 @@ def test_the_exp_bar_settles_a_tiny_huds_faded_digits(text,percent,step,expected
     image,candidate=filled_bar(percent,step);response=dict(text=text)
     checked=hud.bar_checked(image,candidate,response)
     assert checked['text']==expected
-    assert (checked['bar_check']['original']==text) if expected!=text else checked is response
+    if 'bar_check' in checked:assert checked['bar_check']['original']==text and checked['bar_check']['agrees'] is (expected is not None)
+    else:assert checked is response
 
 
 def banner_hud(monkeypatch,text_rows=12,red=(200,10,10),blue=(5,150,225)):

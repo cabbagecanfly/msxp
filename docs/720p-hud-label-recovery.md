@@ -273,7 +273,7 @@ Streamer_W streams a whole desktop at 720p, which leaves 72 px between the HP an
   Once the level was accepted, the page showed 24.64% for 74.64%. No enlargement of the crop (12 sizes and filters) read the 7.
 
 `bar_checked()` compares the number with how full the yellow EXP bar is, only below `TINY_STEP`. A leading 2 becomes 7 when only 7x fits
-within 2.5 points; a number that fits neither way is dropped. `neural.bar_check` keeps the original text and `neural.raw` is unchanged.
+within 3 points; a number that fits neither way is dropped. `neural.bar_check` keeps the original text and `neural.raw` is unchanged.
 The bar cannot see wrong decimals (72.80 read as 72.00); those mostly read low, where the existing decrease rule holds them.
 
 | Check | Before | After |
@@ -283,4 +283,20 @@ The bar cannot see wrong decimals (72.80 read as 72.00); those mostly read low, 
 | Same frames: average time per capture | 1.29 s | 1.06 s |
 | 89 readings from other streams' frames shrunk to 72 and 80 px | 54 right, 3 wrong | 53 right, the same 3 wrong |
 
-The check takes 0.03 ms. Live results after deployment are not measured yet. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.
+The check takes 0.03 ms. The table above is the first version, deployed 2026-12-27 01:36 Toronto. Live, only 1 of its first 5 captures gave
+a number, so three things changed the same night:
+
+- Video colour comes in 2 px blocks, 2.7 points on this bar, and the fill's end read up to 2 px late: a correct 76.99% was dropped. The end
+  now counts one pixel less and the limit went from 2.5 to 3 points.
+- A low MP bar blinks pale or black, and `tiny_layouts()` needs its blue start. A clean `MP` label on the same row now stands in.
+- A number the bar agrees with may have garbled text around it (`176.38%41`) and needs an OCR score of .75 instead of .85. In 197 live
+  readings, clean ones scoring .75-.85 were right 48 of 67 times against 72 of 83 above .85; the bar refuses most of the difference.
+
+| Second version | Before | After |
+| --- | --- | --- |
+| 775 saved frames from other streams | | no bar found, lost or moved |
+| 90 readings from shrunken frames | 54 right, 3 wrong | 58 right, 4 wrong (61.87 for 61.97) |
+| 210 stored live texts against the median of their neighbours (bar simulated, up to 1.4 points off) | 37 right, 32 off | 140 right, 24-30 off (some of these are errors of the median) |
+| 22 live frames with a blinking MP bar: bar found | most missing | 17 |
+
+Live results of the second version are not measured yet. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.
