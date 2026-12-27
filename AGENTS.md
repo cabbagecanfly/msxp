@@ -19,6 +19,9 @@ until measurements establish a need for more infrastructure.
   see `docs/private-test-data.md` for verified recovery from the private test-data repository.
 - Never hardcode expected sample readings in production code or infer character identity
   from level/EXP alone. Reject uncertain readings and preserve the last accepted state.
+- Weigh the performance cost of every capture, OCR and API change. The VPS is small (4 cores) and all streams share
+  its capture workers, so slower captures can queue up and delay every streamer. Prefer cheap checks and limit extra
+  OCR to the captures that need it; measure time per capture before and after, and report both.
 - Do not add screenshots, crops, credentials, databases or logs to Git. Samples are
   private fixtures; only generated synthetic fixtures may be committed. The one exception is
   `tests/data/digit-crops/`: crops showing only EXP digits or a level badge, never a name, face or chat.
