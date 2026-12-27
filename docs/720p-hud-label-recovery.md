@@ -240,3 +240,25 @@ the half-covered `EXP.` was also read as a `[` before the number, so this fallba
 
 Remaining misses are frames where OCR garbles the `LV` or `HP` label. A bar covering more of the digits was not tested. Private
 cases: `samples/twitch/fixed-misreads/covered-labels/`.
+
+## A stream banner over every label (2026-12-26)
+
+Streamer_L (now unstretched, 109 px step at 720p) put a ticker banner over the top pixel row of the HP, MP and EXP text, so every
+capture had been `missing_hud` since the previous day. Only `LV.` still reads. `covered_layouts()` now also starts from the `LV.` label and
+the left end of the HP bar (or its white outline, while a low bar blinks pink); the MP bar, the 2% agreement and the whole
+orange badge are still required.
+
+Half-covered digits read as other digits: with 3 more rows covered 28.61 read as 26.61, and the previous day's lower banner
+gave 88.10 for 85.70. When HP is unreadable too, at least .06 step of the EXP text's height must show, or the bar stays missing.
+
+| Check | Before | After |
+| --- | --- | --- |
+| 72 live frames, 5 seconds apart: bar found | 0 | 69 (the rest: MP bar blinking) |
+| Same frames: percentage accepted by the frame reader alone | 0 | 64, never falling, largest step 0.03; 5 more read a bracket as `1` |
+| Same frames: character name read | 0 | 67 |
+| 14 frames with 1 / 2 / 3 more rows covered: bar found | | 14 (all read correctly before the guard) / 0 / 0 |
+| Bar search per capture once found, one worker, HUD cache on | 1.75 s | 0.36 s |
+| Placing the bar from OCR labels, per frame | 5.6 ms | 7.0 ms |
+| 524 saved frames from other streams | | 3 more real bars placed, none lost or changed |
+
+Live results after deployment are not measured yet. Private cases: `samples/twitch/fixed-misreads/banner-labels/`.

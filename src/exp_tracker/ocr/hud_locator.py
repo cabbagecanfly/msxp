@@ -184,24 +184,40 @@ def outline_end(pixels,left,right,y):
     return None
 
 
+def hp_gauge(pixels,left,right,y):
+    """First x of the HP bar, or of its white outline when a low bar blinks pink behind it."""
+    def pink(r,g,b):return r>=110 and r>1.15*max(g,b)
+    for x in range(left,right):
+        if max(pixels[x-1,y])<110 and min(pixels[x,y])>=200 and all(pink(*pixels[n,y]) for n in range(x+3,x+7)):return x
+    return bar_start(pixels,left,right,y,lambda r,g,b:r>=110 and r>2.5*max(g,b))
+
+
 def covered_layouts(image,tokens):
     """Something over the MP and EXP labels (a browser's "is sharing a window" bar): the clean LV and HP labels place
     the same geometry when the MP bar starts one step after HP and the whole orange level badge is in its box.
-    The bar's edge sets the exact step."""
+    The bar's edge sets the exact step. A banner over the HP label too leaves LV and the start of the red HP bar;
+    then most of the EXP text's height must still show, because half-covered digits read as other digits."""
     pixels=None;width,height=image.size;found=[]
-    for hp in (t for t in tokens if re.fullmatch('HP',t['text'],re.I)):
-        for lv in (t for t in tokens if re.fullmatch('LV[.:,]?',t['text'],re.I)):
+    for lv in (t for t in tokens if re.fullmatch('LV[.:,]?',t['text'],re.I)):
+        hps=[(t,'lv_hp_badge_mp_bar') for t in tokens if re.fullmatch('HP',t['text'],re.I)]
+        pixels=pixels or image.convert('RGB').load()
+        y,tall=round(lv['y']+lv['height']),lv['height']  # The label is .10 to .15 steps tall.
+        red=hp_gauge(pixels,round(lv['x']+1.85*tall/.15),min(width-7,round(lv['x']+1.95*tall/.10)),y) if y<height else None
+        if red is not None:
+            step=(red-lv['x'])/1.9
+            hps.append((dict(text='HP',x=red,y=lv['y']-.07*step,width=.14*step,height=.08*step,confidence=0.),'lv_badge_bars'))
+        for hp,mode in hps:
             step=(hp['x']-lv['x'])/1.9
             if step<TINY_STEP or not .05*step<=hp['height']<=.12*step or lv['height']>.15*step:continue
             y,start=round(hp['y']+.21*step),hp['x']+step
             if y>=height or start+.1*step>=width:continue
-            pixels=pixels or image.convert('RGB').load()
             left,right=round(start-.04*step),round(start+.04*step)
             bar=bar_start(pixels,left,right+4,y,mp_blue) or outline_end(pixels,left,right,y)
             if bar is None:continue
             step=(bar-lv['x'])/2.9
             if abs(bar-hp['x']-step)>.02*step:continue  # A label OCR shifted would cut the first EXP digit.
             placed=[{**hp,'text':text,'x':bar+n*step,'confidence':0.} for n,text in ((-1,'HP'),(0,'MP'),(1,'EXP'))]
+            count=len(found)
             for candidate in layouts([lv,*placed],image.size,deduplicate=False):
                 region=candidate['regions']['level']
                 if region is None:continue
@@ -209,7 +225,11 @@ def covered_layouts(image,tokens):
                 if tile and 0<tile[0]<tile[2]<crop.width and 0<tile[1]<tile[3]<crop.height:
                     # The dot of a half-covered "EXP." reads as '[' in front of the number; .03 would cut the first digit.
                     exp=candidate['regions']['exp'];exp=replace(exp,x0=exp.x0+.01*step/width)
-                    found.append({**candidate,'regions':{**candidate['regions'],'exp':exp},'anchor_mode':'lv_hp_badge_mp_bar'})
+                    if mode=='lv_badge_bars':
+                        text=image.crop(exp.pixels(width,height)).convert('L').point(lambda p:255 if p>110 else 0).getbbox()
+                        if text is None or text[3]-text[1]<.06*step:continue
+                    found.append({**candidate,'regions':{**candidate['regions'],'exp':exp},'anchor_mode':mode})
+            if len(found)>count:break  # The HP label, when read, comes before the red bar.
     return found
 
 

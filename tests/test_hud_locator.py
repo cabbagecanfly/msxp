@@ -668,6 +668,31 @@ def test_covered_labels_need_the_badge_the_mp_bar_and_two_clean_agreeing_labels(
     assert hud.locate(covered_hud(monkeypatch,**change)[0])==[]
 
 
+def banner_hud(monkeypatch,text_rows=12,red=(200,10,10),blue=(5,150,225)):
+    """Live: the streamer's own banner hides the tops of HP, MP and EXP, so OCR reads only LV."""
+    step=160;x,y=300,300;left=x+round(1.9*step);image=Image.new('RGB',(1200,400),(50,56,62))
+    image.paste((240,120,20),(x+52,y+1,x+82,y+16))
+    for start,colour in ((left,red),(left+step,blue)):
+        image.paste((230,230,235),(start-2,y+12,start,y+35));image.paste(colour,(start,y+12,start+90,y+35))
+    bottom=round(y-.07*step+.1*step);image.paste((220,220,220),(left+round(2.4*step),bottom-text_rows,left+round(2.7*step),bottom))
+    tokens=[dict(text='LV.',x=x,y=y,width=27,height=20,confidence=.9),dict(text='MPT',x=left,y=y-10,width=23,height=9,confidence=.4)]
+    monkeypatch.setattr(hud,'scan',lambda *args,**kwargs:[tokens,tokens])
+    return image,step
+
+
+@pytest.mark.parametrize('red',[(200,10,10),(210,150,145)])  # A low HP bar blinks pink.
+def test_a_banner_over_every_label_is_placed_from_lv_badge_and_the_two_bars(monkeypatch,red):
+    image,step=banner_hud(monkeypatch,red=red)
+    found=hud.locate(image)
+    assert len(found)==1 and found[0]['anchor_mode']=='lv_badge_bars' and found[0]['anchor_step']==pytest.approx(step,rel=.01)
+
+
+# Half-covered digits read as other digits (live: 85.70 as 88.10), so such a bar stays missing.
+@pytest.mark.parametrize('change',[dict(text_rows=8),dict(text_rows=0),dict(red=(90,90,90))])
+def test_a_banner_hud_needs_the_hp_bar_and_most_of_the_exp_text(monkeypatch,change):
+    assert hud.locate(banner_hud(monkeypatch,**change)[0])==[]
+
+
 def test_readable_labels_never_use_the_covered_fallback(monkeypatch):
     monkeypatch.setattr(hud,'covered_layouts',lambda *args:pytest.fail('Fallback ran although the labels were read'))
     image=Image.new('RGB',(1920,1080))
