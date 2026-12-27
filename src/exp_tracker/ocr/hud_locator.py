@@ -199,12 +199,12 @@ def exp_bar_percent(image,candidate):
     """How full the yellow EXP bar is, to about 2 points; None when no yellow starts under the label."""
     exp,step=candidate['anchors']['exp'],candidate['anchor_step']
     x,y=exp['x'],round(exp['y']+.21*step)
-    if not 0<=y<image.height:return None
     left,right=max(0,round(x-.06*step)),min(image.width,round(x+1.06*step))
-    pixels=image.crop((left,y,right,y+1)).convert('RGB').load()
-    yellow=[n for n in range(right-left) if pixels[n,0][1]>=120 and pixels[n,0][0]>90 and pixels[n,0][1]>1.6*pixels[n,0][2]]
-    if not yellow or yellow[0]>.16*step:return None
-    return min(100.,100*(yellow[-1]-yellow[0])/(1.048*step))  # Video colour comes in 2 px blocks: the end reads up to 2 px late.
+    pixels=image.crop((left,y-1,right,y+2)).convert('RGB').load();fill=0
+    for row in range(3):  # The label can be a pixel off, where the bar's dim edge ends early: the longest row counts.
+        yellow=[n for n in range(right-left) if pixels[n,row][1]>=120 and pixels[n,row][0]>90 and pixels[n,row][1]>1.6*pixels[n,row][2]]
+        if yellow and yellow[0]<=.16*step:fill=max(fill,yellow[-1]-yellow[0])
+    return min(100.,100*fill/(1.048*step)) if fill else None  # Video colour comes in 2 px blocks: the end reads up to 2 px late.
 
 
 def bar_checked(image,candidate,response):
@@ -219,8 +219,10 @@ def bar_checked(image,candidate,response):
     bar=exp_bar_percent(image,candidate) if field else None
     if not field or bar is None and not (clean and field[2][0] in FADED_TENS):return response
     options=[a+b for a in FADED_TENS.get(field[2][0],field[2][0]) for b in (FADED_UNITS.get(field[2][1],field[2][1]) if faded else field[2][1])]
-    fits=[d for d in options if bar is not None and abs(float(d+field[3])-bar)<=BAR_TOLERANCE]
-    if len(fits)>1 or faded and field[3][1]=='0':fits=[]  # 70 and 73 can both fit; the bar cannot tell .04 from .84.
+    off=lambda digits:abs(float(digits+field[3])-bar)
+    fits=[] if bar is None else sorted((d for d in options if off(d)<=BAR_TOLERANCE),key=off)
+    # 80 and 83 can both fit: only a clearly nearer one counts. The bar cannot tell .04 from .84.
+    if len(fits)>1 and off(fits[1])-off(fits[0])<1.5 or faded and field[3][1]=='0':fits=[]
     before,after=(clean[1],clean[4]) if clean else ('1','')  # '1DD.DD%' is the repaired form every later check knows.
     return {**response,'text':f'{before}{fits[0]}{field[3]}%{after}' if fits else None,
             'bar_check':dict(original=text,bar_percent=None if bar is None else round(bar,1),agrees=bool(fits))}
@@ -369,10 +371,14 @@ def locate_from_tokens(image,pages):
     for tokens in pages:
         candidates.extend(layouts(tokens, image.size,deduplicate=False))
     # Both scales must contribute to uniqueness, including partly obscured HUDs.
+    tokens=[t for page in pages for t in page]
     if not candidates:
-        tokens=[t for page in pages for t in page]
         candidates=tiny_layouts(image,tokens) or covered_layouts(image,tokens)
     found=merge_layouts(candidates,image.size)
+    if len(found)==1 and found[0]['anchor_step']<TINY_STEP and found[0].get('anchor_mode')!='lv_badge_bars':
+        # Label text puts a tiny HUD 3-5 px off, enough to look moved on the next capture; its bars and badge do not.
+        bars=merge_layouts(tiny_layouts(image,tokens),image.size);step=found[0]['anchor_step']
+        if len(bars)==1 and all(abs(bars[0]['anchors'][n][k]-found[0]['anchors'][n][k])<=.1*step for n in ('hp','exp') for k in 'xy'):found=bars
     for candidate in found:
         region=candidate['regions']['level']
         if candidate.get('level_bottom_trimmed') and region is not None:

@@ -304,4 +304,12 @@ the bar choose 0, 3 or 8 for the units digit when only one fits. The bar cannot 
 0 tenths is skipped: at about 0.1 point a minute that is a gap of a minute or two. Reads with clean square brackets keep their digits.
 No other crop, scale or filter (7 tried on 14 frames) read the 8. A 9 read as 0 (seen at 69.0x) can still come out one point low.
 
-Live results of the third version are not measured yet. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.
+Live, the third version gave a number on 10 of 24 captures and searched the whole frame on 13. Two causes, fixed in the fourth:
+
+- 80.69 against a bar of 80.8 was dropped because 83.69 also fits. The clearly nearer digit (by 1.5 points) now counts.
+- Label text sometimes placed this HUD 3-5 px off. The bar then read up to 20 points low, and the next capture took the HUD for moved and
+  searched the whole frame (2.5-4.5 s on the VPS). When the bars and badge show the same HUD, their exact position is now used. Between
+  consecutive saved frames the HUD looked moved 24 times before and 0 times after (114 of 121 frames found, both ways).
+
+The EXP bar is also read on three rows, keeping the longest: on 114 frames it is within 1.5 points of the number each time. The shrunken
+frames of other streams give 58 right, 3 wrong. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.

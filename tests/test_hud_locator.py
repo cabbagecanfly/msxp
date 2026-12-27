@@ -696,7 +696,8 @@ def filled_bar(percent,step=72):
     ('170.42%',70.42,72,'170.42%'),
     ('170.04%1',78.84,72,None),             # Live: .84 read as .04, which the bar cannot see.
     ('[70.14%]',73.14,72,'[70.14%]'),       # Clean brackets: the text is sharp, only the bar's veto applies.
-    ('170.14%',73.14,72,None),              # 70 and 73 both fit: skipped.
+    ('170.14%',72.4,72,None),              # 70 and 73 fit about as well: skipped.
+    ('180.69%1',80.9,72,'180.69%1'),        # Live: 83 also fits, but 80 is clearly nearer.
     ('172.02%1',77.02,72,None),             # Live: another digit wrong too, 5 points from the bar.
     ('160.04%',68.9,72,None),
     ('124.35%',0,72,None),                  # No yellow in sight cannot settle 24 or 74,
