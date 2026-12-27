@@ -312,4 +312,7 @@ Live, the third version gave a number on 10 of 24 captures and searched the whol
   consecutive saved frames the HUD looked moved 24 times before and 0 times after (114 of 121 frames found, both ways).
 
 The EXP bar is also read on three rows, keeping the longest: on 114 frames it is within 1.5 points of the number each time. The shrunken
-frames of other streams give 58 right, 3 wrong. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.
+frames of other streams give 58 right, 3 wrong.
+
+Live after the fourth version (30 captures, 2026-12-27 02:31-02:41 Toronto): 28 gave a number, 10 searched the whole frame, 2.54 s per capture
+(3.33 s before). Only 8 reached the page: the 9-10 px badge of 79 read as 70, 7, 73 or 99 on 16 captures, and the level guard held those. Private cases: `samples/twitch/fixed-misreads/faded-seven/`.

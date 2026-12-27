@@ -326,6 +326,15 @@ best first, and an offline channel still finds none. Nothing is cached. It appli
 | Streamer_W (720p) | 1.75 s | 1.23 s |
 | Another streamer (1080p) | 3.11 s | 1.62 s |
 
+Live on the VPS, 12 streams, the 9 minutes before and 10 minutes after the 02:30 restart on 2026-12-27 (this change and the tiny HUD
+placement in [720p HUD labels](720p-hud-label-recovery.md) went live together):
+
+| Mean per capture | Before (282) | After (323) |
+| --- | --- | --- |
+| Total | 3.38 s | 2.51 s |
+| Wait for the picture | 2.19 s | 1.33 s |
+| Recognition | 0.87 s | 0.86 s |
+
 It replaces the private `HLSStream._check_streams`, so check it when upgrading Streamlink. Patching the Twitch plugin's own class did nothing: the
 CLI loads a separate copy of the plugin.
 
