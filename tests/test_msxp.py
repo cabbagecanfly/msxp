@@ -33,6 +33,18 @@ def test_a_git_worktree_borrows_the_main_checkouts_environments(tmp_path):
     assert msxp.environment_root(main) == main  # A normal checkout has a .git folder, not a file.
 
 
+def test_ssh_prefers_the_windows_client_when_available(monkeypatch, tmp_path):
+    monkeypatch.setattr(msxp, 'WINDOWS', True)
+    monkeypatch.setenv('SystemRoot', str(tmp_path))
+    assert msxp.ssh_executable() == 'ssh'
+    native = tmp_path / 'System32/OpenSSH/ssh.exe'
+    native.parent.mkdir(parents=True)
+    native.touch()
+    assert msxp.ssh_executable() == str(native)
+    monkeypatch.setattr(msxp, 'WINDOWS', False)
+    assert msxp.ssh_executable() == 'ssh'
+
+
 def build(name, s=None, **args):
     return msxp.build(name, Namespace(**dict(db=None, port=None, workers=None, no_browser=False) | args), s or msxp.settings('missing', {}, ()))
 
@@ -123,14 +135,14 @@ def test_server_settings_files_fill_in_after_the_project_env(tmp_path):
 def test_server_commands_run_over_ssh_with_a_tunnel_and_the_service_user():
     s = dict(msxp.settings('missing', {}, ()), MSXP_SERVER='root@203.0.113.7')
     ssh, url = msxp.remote(['admin'], s)
-    assert ssh == ['ssh', '-t', '-L', '8766:127.0.0.1:8766', 'root@203.0.113.7',
+    assert ssh == [msxp.ssh_executable(), '-t', '-L', '8766:127.0.0.1:8766', 'root@203.0.113.7',
                    'cd /opt/msxp/app && sudo -u msxp ./msxp admin --no-browser'] and url == 'http://127.0.0.1:8766/'
     # Only the journal needs the login itself; everything else runs as the database's owner.
-    assert msxp.remote(['logs', 'api'], s) == (['ssh', '-t', 'root@203.0.113.7', 'cd /opt/msxp/app && ./msxp logs api'], None)
+    assert msxp.remote(['logs', 'api'], s) == ([msxp.ssh_executable(), '-t', 'root@203.0.113.7', 'cd /opt/msxp/app && ./msxp logs api'], None)
     assert msxp.remote([], s)[0][-1] == 'cd /opt/msxp/app && sudo -u msxp ./msxp doctor'
     assert msxp.remote(['cleanup', '--apply'], s)[0][-1] == 'cd /opt/msxp/app && sudo -u msxp ./msxp cleanup --apply'
     assert msxp.remote(['health', '--minutes', '10; rm -rf /'], s)[0][-1].endswith("./msxp health --minutes '10; rm -rf /'")
-    assert msxp.remote(['dashboard'], s) == (['ssh', '-t', '-L', '8767:127.0.0.1:8767', 'root@203.0.113.7',
+    assert msxp.remote(['dashboard'], s) == ([msxp.ssh_executable(), '-t', '-L', '8767:127.0.0.1:8767', 'root@203.0.113.7',
         'cd /opt/msxp/app && sudo -u msxp ./msxp dashboard --no-browser'], 'http://127.0.0.1:8767/dev/streams')
     # Alert checks read the database as its owner; installing or stopping the timer is root work.
     assert msxp.remote(['alert', 'test'], s)[0][-1] == 'cd /opt/msxp/app && sudo -u msxp ./msxp alert test'
@@ -265,7 +277,7 @@ def test_remote_sql_and_log_filters_preserve_arguments():
     for args in (['sql'], ['sql', "SELECT 'a; $(whoami)';", '--db', '/a path/file.sqlite3'],
                  ['logs', 'tracker', '--since', '14 hours ago', '--until', '10 hours ago', '--search', 'some.text', '--browse']):
         command, url = msxp.remote(args, s)
-        assert command[:2] == ['ssh', '-t'] and url is None
+        assert command[:2] == [msxp.ssh_executable(), '-t'] and url is None
         expected = (['sudo', '-u', 'msxp'] if args[0] == 'sql' else []) + ['./msxp', *args]
         assert shlex.split(command[-1].split(' && ', 1)[1]) == expected
 
@@ -386,7 +398,7 @@ def test_remote_streamer_commands_need_no_tunnel_or_browser():
     for action in ('add', 'disable', 'hide'):
         args = ['streamer', action, 'Streamer_A', '--reason', 'Operator change; quoted safely']
         command, url = msxp.remote(args, s)
-        assert command[:2] == ['ssh', '-t'] and '-L' not in command and url is None
+        assert command[:2] == [msxp.ssh_executable(), '-t'] and '-L' not in command and url is None
         assert shlex.split(command[-1].split(' && ', 1)[1]) == ['sudo', '-u', 'msxp', './msxp', *args]
 
 

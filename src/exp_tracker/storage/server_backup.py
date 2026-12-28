@@ -75,10 +75,12 @@ with tempfile.TemporaryDirectory(prefix='.msxp-pull-', dir=directory) as tempora
 
 
 def ssh_command(settings):
+    from ..msxp import ssh_executable
+
     remote = shlex.join(['sudo', '-n', '-u', settings['MSXP_SERVER_USER'], '--',
                          'nice', '-n', '19', 'ionice', '-c', '3',
                          'timeout', '15m', '.venv/bin/python', '-B', '-c', REMOTE])
-    return ['ssh', '-T', '-o', 'StrictHostKeyChecking=yes', '-o', 'Compression=no',
+    return [ssh_executable(), '-T', '-o', 'StrictHostKeyChecking=yes', '-o', 'Compression=no',
             '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '--',
             settings['MSXP_SERVER'], f"cd {shlex.quote(settings['MSXP_SERVER_DIR'])} && {remote}"]
 

@@ -42,7 +42,7 @@ def test_pull_verifies_before_rotating_and_cleans_up(monkeypatch, tmp_path, fail
         file.write_bytes(b'existing')
 
     def send(command, *, stdout, check, timeout):
-        assert command[:2] == ['ssh', '-T'] and command[-2] == 'ubuntu@example.org'
+        assert command[:2] == [msxp.ssh_executable(), '-T'] and command[-2] == 'ubuntu@example.org'
         assert 'nice -n 19 ionice -c 3' in command[-1]
         assert check and timeout > 0
         if failure == 'ssh':

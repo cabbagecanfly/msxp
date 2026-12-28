@@ -153,6 +153,14 @@ def path(value):
     return Path(value) if Path(value).is_absolute() else ROOT / value
 
 
+def ssh_executable():
+    if WINDOWS:
+        native = Path(os.environ.get('SystemRoot', 'C:/Windows')) / 'System32/OpenSSH/ssh.exe'
+        if native.is_file():
+            return str(native)
+    return 'ssh'
+
+
 def tesseract():
     """The same lookup as recognition.configure_tesseract, without importing OCR packages."""
     candidate = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Tesseract-OCR/tesseract.exe'
@@ -545,7 +553,7 @@ def remote(command, s, no_browser=False):
     owner_free = name == 'logs' or name == 'alert' and (command[1:2] in (['on'], ['off'], ['remove'])
         or command[1:2] == ['streamer'] and len(command) >= 5)  # Root work; showing an override uses msxp's read access.
     as_owner = '' if owner_free else f'sudo -u {shlex.quote(s["MSXP_SERVER_USER"])} '
-    ssh = ['ssh', '-t', *(['-L', f'{port}:127.0.0.1:{port}'] if port else []), s['MSXP_SERVER'],
+    ssh = [ssh_executable(), '-t', *(['-L', f'{port}:127.0.0.1:{port}'] if port else []), s['MSXP_SERVER'],
            f'cd {shlex.quote(s["MSXP_SERVER_DIR"])} && {as_owner}{msxp}']
     return ssh, (f'http://127.0.0.1:{port}/{PAGES.get(name, "")}' if port and not no_browser else None)
 

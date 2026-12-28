@@ -137,6 +137,10 @@ variables and the project's `.env` override these files. `msxp where`, or the pa
 The admin page and dashboard only listen on the server itself; `msxp server admin` and
 `msxp server dashboard` reach them through an SSH tunnel. The dashboard adds some CPU load while open.
 
+On Windows, `msxp server` uses the native OpenSSH client when installed. PowerShell and
+Git Bash then share the Windows OpenSSH agent for remote commands, tunnels, and backups.
+MSXP uses `ssh` from `PATH` on macOS and Linux, and on Windows without the native client.
+
 For updates, see the [API and capture services guide](restart-recovery.md) and the
 [retention instructions](24h-retention.md#updating-the-historical-feature-and-resuming-a-paused-vps-timer),
 and restart only the services the change affects. Installations still using the former
