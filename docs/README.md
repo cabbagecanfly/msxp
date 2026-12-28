@@ -19,6 +19,11 @@ evaluation and development commands. See [production organization and migration]
 
 `msxp.py` (the `msxp` command), `alerts.py` and `legacy.py` (persisted compatibility names) stay at the top.
 
+## Game behaviour to know first
+
+- [The game hides the EXP number from 1,000,000](percentage-only-hud.md): percentage-only readings are normal from level 57, not a fault
+- [EXP needed per level](exp-validity-level-policy.md): where the table comes from and how it was checked against the client
+
 ## How a reading reaches the screen
 
 | When investigating | Start here | What crosses the boundary |

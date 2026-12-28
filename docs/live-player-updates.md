@@ -29,7 +29,8 @@ The 21:45 Streamer_A run retains **0/5 strict full pairs, 3/5 strict percentages
 unused space after the closing bracket. Compared with earlier six-digit fields,
 this supports an actual percentage-only HUD presentation, rather than a right crop
 boundary losing a seven-digit suffix. It does not prove the client's responsive
-formatting rule or authenticate numerical correctness. No full frames were saved,
+formatting rule or authenticate numerical correctness. (The rule was settled on 2026-12-28: the
+number is [hidden from 1,000,000 EXP](percentage-only-hud.md).) No full frames were saved,
 so information outside these crops cannot be inspected or recovered.
 
 Attempt #2 also has the earlier right-shift pattern. Replaying its anchors shows

@@ -17,6 +17,9 @@ until measurements establish a need for more infrastructure.
 - Reuse normal pytest temporary storage; do not accumulate a new permanent `--basetemp` per run.
   Remove disposable browser profiles after review. Preserve unique fixtures separately from generated output;
   see `docs/private-test-data.md` for verified recovery from the private test-data repository.
+- The game hides the EXP number from 1,000,000 EXP and shows only the percentage, so percentage-only readings are normal
+  from level 57. Do not report them, or a falling share of full pairs, as a fault; see docs/percentage-only-hud.md.
+- Before calling any reading pattern a problem, search docs/ for it.
 - Never hardcode expected sample readings in production code or infer character identity
   from level/EXP alone. Reject uncertain readings and preserve the last accepted state.
 - Weigh the performance cost of every capture, OCR and API change. The VPS is small (4 cores) and all streams share

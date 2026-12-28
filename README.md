@@ -195,6 +195,8 @@ updates: [commands reference](docs/commands.md#server-settings-and-updates).
 - **"Port ... is in use":** it is probably already running, or another port can be set in `.env`.
 - **A streamer shows no EXP:** the stream must be live in the MapleStory Classic category with the
   game's HUD visible. `msxp health` shows what each capture saw.
+- **A stream shows only a percentage in game, like `[74.29%]`:** normal. The game hides the EXP number from 1,000,000 EXP,
+  so EXP is estimated from the percentage until the next level-up ([details](docs/percentage-only-hud.md)).
 - **"Loading EXP…" right after a restart:** the website rebuilds every page, which takes a few minutes.
 
 ## Potential updates

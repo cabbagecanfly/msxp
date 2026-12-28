@@ -241,7 +241,8 @@ and later scans read EXP from templates alone.
 - **Confirmation**: the first reading of a session, a level change, an EXP loss (death), a jump of
   more than 20 percentage points and anything after a gap (more than `max(120 s, 4 × interval + 10 s)`)
   wait for a second agreeing reading. A one-off misread is dropped and the accepted state kept.
-- **Percentage-only HUD** (`EXP. [78.63%]`, no number before `[`; common at higher levels): the same
+- **Percentage-only HUD** (`EXP. [78.63%]`, no number before `[`;
+  [the game hides it from 1,000,000 EXP](percentage-only-hud.md)): the same
   rules as the Twitch tracker (`shadow_types.parse_percentage_only`, `product.percentage_exp`). The field
   must be exactly `dd.dd%` within 0.00–100.00; the level comes from the badge alone (no EXP table can check
   it) and must have a published requirement; EXP is the estimate `percentage × requirement`, rounded half

@@ -74,6 +74,7 @@ This is a semantic/display improvement, not five newly recovered numbers.
 B attempt 12 retains 92.17 as partial evidence only. No absolute EXP is inferred
 for the compact percentage-only HUD. Its apparent change near one million EXP
 could be a responsive display behavior; cause and exact switching rule are unverified.
+**Settled 2026-12-28:** the game hides the number from 1,000,000 EXP; see [the rule and evidence](percentage-only-hud.md).
 
 Private replay output: `private/percentage-level51/percentage-results.json`.
 It checks unchanged raw strings/full-pair presence and the new type for all 24.

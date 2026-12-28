@@ -355,7 +355,7 @@ regained or 30 minutes pass. Above about 97.5% the bar reads short (94 to 97), s
 
 ## A blurred 6 read as 8 on ordinary HUDs (2026-12-27)
 
-The game hides the EXP number from 1,000,000, so high levels show only `[4.61%]` and nothing checks its digits. On a 720p stream the 6 fell
+[The game hides the EXP number from 1,000,000](percentage-only-hud.md), so high levels show only `[4.61%]` and nothing checks its digits. On a 720p stream the 6 fell
 between video pixels once the number was gone, compression closed its gap, and 4.61 to 4.67 were shown as 4.81 to 4.87. The neural reader scored
 those misreads up to .99, and nine crop treatments (larger, grayscale, neutral, contrast, tight) all still misread some frames.
 
