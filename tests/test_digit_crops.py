@@ -1,10 +1,11 @@
 """Real EXP digits and level badges, cut out exactly as the server cuts them, through the server's readers.
 
-The only footage in Git: 40 small crops of digits, with no names, faces or chat. They test reading, not finding
+The only footage in Git: 44 small crops of digits, with no names, faces or chat. They test reading, not finding
 the status bar, which needs whole frames (test_recorded_streams.py, test_live_capture_regressions.py).
 """
 import json
 import os
+import subprocess
 from pathlib import Path
 
 from PIL import Image
@@ -40,6 +41,28 @@ def test_real_exp_digits_are_read_correctly(reader, item):
     reading = parsed[strict] or parsed[kind]['proposals'][0]['reading']
     assert float(reading['percentage']) == item['percentage']
     if item['exp'] is not None:assert int(reading['exp']) == item['exp']
+
+
+@pytest.mark.parametrize('file,six', [('exp-25.png', True), ('exp-26.png', True), ('exp-27.png', True), ('exp-28.png', False)])
+def test_a_blurred_6_is_told_from_an_8_by_its_pixels(file, six):
+    """Both digits are asked about directly, whatever the reader makes of them today."""
+    if not OCR.is_file():pytest.skip('OCR environment absent (msxp install)')
+    code = ("import sys;sys.path.insert(0,'src');from PIL import Image;from exp_tracker.ocr.blurred_six import settle;"
+            "crop=Image.open(sys.argv[1]).convert('RGB');print(settle(crop,sys.argv[2])[0],settle(crop,'1,234[4.81%]'),"
+            "settle(Image.new('RGB',crop.size),sys.argv[2])[0])")
+    read = next(f"[{i['percentage']:.2f}%]" for i in LABELS if i['file'] == file).replace('6', '8')
+    result = subprocess.run([str(OCR), '-c', code, str(CROPS / file), read], cwd=ROOT, capture_output=True, text=True, check=True)
+    settled, with_exp, black = result.stdout.split()
+    assert settled == (read.replace('4.8', '4.6') if six else read) and with_exp == 'None'
+    assert black in ('None', read)  # Nothing to see: never turned into a 6.
+
+
+def test_a_5_read_as_8_is_skipped_not_turned_into_a_6():
+    if not OCR.is_file():pytest.skip('OCR environment absent (msxp install)')
+    code = ("import sys;sys.path.insert(0,'src');from PIL import Image;from exp_tracker.ocr.blurred_six import settle;"
+            "print(settle(Image.open(sys.argv[1]).convert('RGB'),'[57.88%]'))")
+    result = subprocess.run([str(OCR), '-c', code, str(CROPS / 'exp-21.png')], cwd=ROOT, capture_output=True, text=True, check=True)
+    assert result.stdout.startswith('(None,')  # The crop shows [57.85%].
 
 
 @pytest.mark.parametrize('item', [i for i in LABELS if 'level' in i], ids=lambda i: i['file'])

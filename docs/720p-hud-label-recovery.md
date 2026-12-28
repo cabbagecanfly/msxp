@@ -352,3 +352,40 @@ The dropped text is kept in `percentage_misread`. Cost: one indexed query per ca
 "Wrong" is measured against the smoothest rising line through the readings, not against the pictures. In the second row, 2x.xx readings were removed: they predate the bar
 check, which settles or drops them today. Another stream with a tiny, faster-moving HUD loses 4 of 166 percentages, all correct. A real loss under 6 points stays hidden until it is
 regained or 30 minutes pass. Above about 97.5% the bar reads short (94 to 97), so those captures are mostly dropped.
+
+## A blurred 6 read as 8 on ordinary HUDs (2026-12-27)
+
+The game hides the EXP number from 1,000,000, so high levels show only `[4.61%]` and nothing checks its digits. On a 720p stream the 6 fell
+between video pixels once the number was gone, compression closed its gap, and 4.61 to 4.67 were shown as 4.81 to 4.87. The neural reader scored
+those misreads up to .99, and nine crop treatments (larger, grayscale, neutral, contrast, tight) all still misread some frames.
+
+The pixels do differ. `ocr/blurred_six.py` runs in the neural worker when a percentage without an EXP number shows an 8. It draws the text in the
+game's own font (the bitmaps `/local` uses) at the crop's size, finds its place, and compares how well a 6 and an 8 explain the crop. A clear 6
+replaces the 8, a clear 8 stays, and a readable crop where neither wins, or a 5 beats both, gives no reading. The history plays no part, so a real jump from a quest
+reward still shows. The original text and both scores stay in `neural.blurred_six`.
+
+| Keyframes from recordings | Before | After |
+| --- | --- | --- |
+| 139 with a 6 in the tenths, the affected stream: right, wrong, unreadable | 77, 50, 12 | 126, 0, 13 |
+| 140 with an 8 there: right, wrong, unreadable | 120, 0, 20 | 119, 0, 21 |
+| 368 crops of 18 other streams (HP to MP 108 to 164 px): changed | | 0 |
+| Median time per reading it checks (a field read takes about 25 ms) | | 7.6 ms more |
+
+Asked about 6s and 8s directly, whatever the reader said, it was right on 715 of 718 digits and undecided on 3. Only 8s are checked:
+in two days of live readings no other digit showed this misread on ordinary HUDs. Tiny HUDs (HP to MP under
+90 px) keep their own checks.
+
+Stress test, 132 real 6s and 148 real 8s of 18 streams, each asked about as an 8. **No real 8 became a 6 in any row.**
+
+| Crop | Real 6s recognized | Real 8s kept |
+| --- | --- | --- |
+| As filmed (HP to MP 102 to 164 px) | 132 | 148 |
+| Resized to .9, 1.25 or 1.5 times | 132 each | 140, 148, 148 |
+| Resized to .8 times (some are then too small to check) | 81 | 92 |
+| Resized to 2 times | 127 | 148 |
+| Height 90 to 110% of normal | 132 each | 148 each |
+| Height 80%, 120%, 133% | 72, 86, 13 | 145, 148, 147 |
+| Saved as JPEG at quality 40, 15 | 132, 126 | 147, 141 |
+
+The other 8s were skipped or not checked. A missed 6 is skipped or stays the 8 the reader saw. All 47 real 5s asked about as 8s were skipped.
+Not tested on footage: HP to MP over 164 px (two streams).

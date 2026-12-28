@@ -73,6 +73,13 @@ def recognize_fields(engine,image,level_payload=None,*,experimental=False):
                     break
             except Exception:
                 pass  # A failed optional retry leaves the original evidence available to the normal guards.
+    if '8' in (result['text'] or ''):
+        try:
+            from exp_tracker.ocr.blurred_six import settle
+            settled=settle(source,result['text'])
+        except Exception:
+            settled=None  # The reading then stands as it would without this check.
+        if settled is not None:result['text'],result['blurred_six']=settled
     if experimental:
         result['neural_level']=empty_level('missing_crop')
         if level_payload:
