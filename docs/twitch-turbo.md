@@ -111,14 +111,10 @@ anonymous. Invalid token syntax or a malformed credentials file fails before
 starting capture. The existing bounded `.env` reader is reused, with only the
 playback key selected; unrelated status credentials do not affect playback.
 
-The launcher creates an OS-private temporary directory/file containing only
-`twitch-api-header=Authorization=OAuth TOKEN`, calls Streamlink in that same
-process, and removes the file when Streamlink exits, including handled errors.
-This is an internal temporary file, not another operator-maintained location.
-A forced process kill or crash can leave a private temporary file until temp
-cleanup; the VPS service already uses `PrivateTmp=yes`. Normal process arguments,
-capture records and public responses contain no token. FFmpeg and the OCR workers do not receive it
-([FFmpeg confinement](vps-deployment.md#ffmpeg-confinement)). `--no-config` still blocks
+The launcher adds the token to Streamlink's options inside the playback process, so it is not
+written to disk and other programs do not see it in the command line. Playback processes get no other
+Twitch credential. Capture records and public responses contain no token. FFmpeg and the OCR workers do
+not receive it ([service hardening](vps-deployment.md#service-hardening)). `--no-config` still blocks
 automatic global/plugin configs. No generic HTTP authorization header is added.
 
 To disable, set this in the existing secrets file, then restart capture:

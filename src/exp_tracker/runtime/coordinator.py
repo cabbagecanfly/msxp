@@ -17,6 +17,7 @@ import uuid
 
 from exp_tracker.runtime import capture
 from exp_tracker.runtime.video import confinement
+from exp_tracker.twitch.streamlink_confinement import confined
 from exp_tracker.history.diagnostics import Diagnostics
 from exp_tracker.runtime.metrics import ResourceMonitor
 from exp_tracker.ocr.models import PLACEHOLDER_CHARACTER
@@ -383,7 +384,7 @@ def main(argv=None):
             if any(row['source']=='twitch' for row in streams) and importlib.util.find_spec('streamlink') is None:
                 raise ValueError('Existing capture extra (Streamlink) is missing')
             if db_mode or any(row['source']=='twitch' for row in streams):
-                confinement('ffmpeg')  # Logs once at startup whether FFmpeg is confined.
+                confinement('ffmpeg');confined()  # Each logs once at startup whether it is on.
             for lane in lanes:
                 if lane['source'].kind=='file' and not Path(lane['source'].value).is_file():
                     print(f"{lane['channel']}: local video unavailable; bounded failed attempts will be retained, other channels continue",flush=True)

@@ -1,5 +1,6 @@
 """Fresh Streamlink CLI children with imports shared by a Linux forkserver."""
 import multiprocessing
+from multiprocessing import forkserver
 import os
 import socket
 import subprocess
@@ -9,6 +10,8 @@ import traceback
 import weakref
 
 import psutil
+
+from .streamlink_confinement import playback_environment
 
 
 def run_cli(command, output, errors, environment, directory):
@@ -61,7 +64,7 @@ class StreamlinkProcess:
         self.stdout = output.makefile('rb');self.stderr = errors.makefile('rb')
         output.close();errors.close()
         self.process = context.Process(target=run_cli,
-            args=(command, child_output, child_errors, dict(os.environ), os.getcwd()), daemon=True)
+            args=(command, child_output, child_errors, playback_environment(), os.getcwd()), daemon=True)
         try:
             self.process.start()
             self.pid = self.process.pid
@@ -126,6 +129,11 @@ class PreloadedStreamlink:
             raise ValueError('Preloaded Streamlink requires Linux with forkserver support')
         multiprocessing.set_forkserver_preload(['__main__', 'exp_tracker.twitch._streamlink_preload'])
         self.context = multiprocessing.get_context('forkserver')
+        # Children inherit the forkserver's memory, so start it without credentials.
+        # shortcut: Python restarts a dead forkserver with the full environment; confinement still applies then.
+        hidden = {key:os.environ.pop(key) for key in list(os.environ) if key.startswith('TWITCH_')}
+        try:forkserver.ensure_running()
+        finally:os.environ.update(hidden)
         self.children = weakref.WeakSet();self.lock = threading.Lock();self.closed = False
 
     def __call__(self, command, *, stdout, stderr):

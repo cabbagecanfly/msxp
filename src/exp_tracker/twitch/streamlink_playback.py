@@ -1,9 +1,10 @@
 """Load optional browser authentication without putting credentials in process arguments."""
 
+import os
 import re
 import sys
-from tempfile import NamedTemporaryFile, TemporaryDirectory
 
+from .streamlink_confinement import FLAG, confine
 from .twitch_auth import AuthError, credentials
 
 
@@ -51,19 +52,18 @@ def main():
 
     check_first_playable()
     prefer_original()
-    token = playback_token()
+    token = playback_token()  # May read .env, which confinement then closes off.
+    if os.environ.get(FLAG):
+        confine()
     if not token:
         return streamlink_main()
-    # Close before Streamlink reopens it on Windows; both directory and file are private.
-    with TemporaryDirectory(prefix='msxp-streamlink-') as directory:
-        with NamedTemporaryFile(mode='w', encoding='utf-8', dir=directory, delete=False) as config:
-            config.write('twitch-api-header=Authorization=OAuth ' + token + '\n')
-        original = sys.argv
-        try:
-            sys.argv = [original[0], '@' + config.name, *original[1:]]
-            return streamlink_main()
-        finally:
-            sys.argv = original
+    original = sys.argv
+    try:
+        # Python's own list: other programs still see only the original command line.
+        sys.argv = [original[0], '--twitch-api-header=Authorization=OAuth ' + token, *original[1:]]
+        return streamlink_main()
+    finally:
+        sys.argv = original
 
 
 if __name__ == '__main__':

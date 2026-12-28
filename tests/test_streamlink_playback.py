@@ -32,7 +32,7 @@ def test_dotenv_token_and_environment_precedence(monkeypatch):
     monkeypatch.setenv('TWITCH_PLAYBACK_TOKEN', '')
     twitch_auth.DEFAULT_ENV_FILE.write_bytes(b'\xff')
     assert playback.playback_token() == ''
-    assert Source('twitch', 'example').streamlink_command()[2] == 'streamlink'
+    assert Source('twitch', 'example').streamlink_command()[2] == 'exp_tracker.twitch.streamlink_playback'
 
 
 @pytest.mark.parametrize('token', ['OAuth secret123', 'secret\nheader', 'abc=def', 'a'*4097])
@@ -45,24 +45,14 @@ def test_invalid_token_fails_before_capture_without_exposing_it(token, monkeypat
 
 
 @pytest.mark.parametrize('exit_error', [False, True])
-def test_private_config_is_removed_even_when_streamlink_exits(monkeypatch, exit_error):
+def test_token_reaches_streamlink_only_inside_the_process(monkeypatch, exit_error):
     cli = pytest.importorskip('streamlink_cli.main')
-    parser_module = pytest.importorskip('streamlink_cli.argparser')
     monkeypatch.setenv('TWITCH_PLAYBACK_TOKEN', 'syntheticToken123')
     original = ['streamlink', '--no-config', '--loglevel', 'error']
     monkeypatch.setattr(sys, 'argv', original)
-    paths = []
+    seen = []
     def run():
-        path = Path(sys.argv[1][1:]);paths.append(path)
-        assert path.read_text() == 'twitch-api-header=Authorization=OAuth syntheticToken123\n'
-        if os.name != 'nt':
-            assert path.stat().st_mode & 0o777 == 0o600
-            assert path.parent.stat().st_mode & 0o777 == 0o700
-        assert 'syntheticToken123' not in ' '.join(sys.argv)
-        parser = parser_module.ArgumentParser(fromfile_prefix_chars='@')
-        parser.add_argument('--twitch-api-header')
-        args, _ = parser.parse_known_args(sys.argv[1:])
-        assert args.twitch_api_header == 'Authorization=OAuth syntheticToken123'
+        seen.append(sys.argv)
         if exit_error:raise SystemExit(7)
         return 0
     monkeypatch.setattr(cli, 'main', run)
@@ -70,8 +60,8 @@ def test_private_config_is_removed_even_when_streamlink_exits(monkeypatch, exit_
         with pytest.raises(SystemExit, match='7'):playback.main()
     else:
         assert playback.main() == 0
-    assert sys.argv is original and paths
-    assert not paths[0].parent.exists()
+    assert seen == [['streamlink', '--twitch-api-header=Authorization=OAuth syntheticToken123', '--no-config', '--loglevel', 'error']]
+    assert sys.argv is original and 'syntheticToken123' not in ' '.join(original)
 
 
 def test_real_streamlink_accepts_authenticated_command_offline(monkeypatch):
@@ -86,11 +76,10 @@ def test_real_streamlink_accepts_authenticated_command_offline(monkeypatch):
     assert 'syntheticToken123' not in result.stdout + result.stderr
 
 
-def test_anonymous_launcher_creates_no_temporary_config(monkeypatch):
+def test_anonymous_launcher_adds_no_header(monkeypatch):
     cli = pytest.importorskip('streamlink_cli.main')
     monkeypatch.setenv('TWITCH_PLAYBACK_TOKEN', '')
-    monkeypatch.setattr(cli, 'main', lambda: 0)
-    monkeypatch.setattr(playback, 'TemporaryDirectory', lambda **kwargs: pytest.fail('anonymous playback needs no config'))
+    monkeypatch.setattr(cli, 'main', lambda: 1 if 'twitch-api-header' in ' '.join(sys.argv) else 0)
     called = []
     monkeypatch.setattr(playback, 'check_first_playable', lambda: called.append(1))
     monkeypatch.setattr(playback, 'prefer_original', lambda: called.append(2))
@@ -142,3 +131,25 @@ def test_best_is_the_streamers_original_not_twitchs_copy(monkeypatch, best, othe
         def _get_streams(self):return {name: HLSStream(self.session, name) for name in [*others, best]}
     streams = Example(Streamlink(), 'https://example.test').streams()
     assert streams['best'] is streams[best] and set(streams) == {*others, best, 'best', 'worst'}
+
+
+def test_playback_processes_get_only_the_playback_token(monkeypatch):
+    from exp_tracker.twitch import streamlink_confinement as confinement
+    for key in ('TWITCH_CLIENT_ID', 'TWITCH_CLIENT_SECRET', 'TWITCH_PLAYBACK_TOKEN'):monkeypatch.setenv(key, 'x' + key)
+    for on in (False, True):
+        monkeypatch.setattr(confinement, 'confined', lambda: on)
+        env = confinement.playback_environment()
+        assert [k for k in env if k.startswith('TWITCH_')] == ['TWITCH_PLAYBACK_TOKEN']
+        assert (confinement.FLAG in env) is on
+
+
+def test_confinement_that_cannot_work_is_logged_once(monkeypatch, capsys):
+    from exp_tracker.twitch import streamlink_confinement as confinement
+    monkeypatch.setattr(confinement.sys, 'platform', 'linux')
+    monkeypatch.setattr(confinement.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a, 1, '', 'OSError: Landlock: not supported\n'))
+    confinement.confined.cache_clear()
+    try:
+        assert not confinement.confined() and not confinement.confined()
+        log = capsys.readouterr().err
+        assert log.count('WARNING: Streamlink confinement is OFF: OSError: Landlock: not supported.') == 1
+    finally:confinement.confined.cache_clear()

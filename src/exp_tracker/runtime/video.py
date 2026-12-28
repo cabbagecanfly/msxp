@@ -1,7 +1,7 @@
 """Bounded Streamlink -> FFmpeg -> latest frame pipeline. No image files or credentials."""
 
 from dataclasses import dataclass
-from functools import cache, cached_property
+from functools import cache, cached_property, partial
 import hashlib
 from datetime import datetime, timezone
 from io import BytesIO
@@ -15,6 +15,7 @@ import time
 
 from PIL import Image
 
+from ..twitch.streamlink_confinement import playback_environment
 from ..twitch.streamlink_playback import playback_token
 from ..twitch.twitch_auth import without_credentials
 
@@ -100,7 +101,9 @@ class Source:
             url = "hls://" + self.value
         else:
             raise ValueError("Not a Streamlink source")
-        module = "exp_tracker.twitch.streamlink_playback" if self.kind == "twitch" and playback_token() else "streamlink"
+        if self.kind == "twitch":
+            playback_token()  # Refuse an invalid one before connecting.
+        module = "exp_tracker.twitch.streamlink_playback" if self.kind == "twitch" else "streamlink"
         # Without this Twitch offers only H.264 and hides 1440p (HEVC, needs the playback token).
         codecs = ["--twitch-supported-codecs", "h264,h265"] if self.kind == "twitch" and self.capture_1440p else []
         return [sys.executable, "-m", module, "--no-config", "--no-plugin-cache",
@@ -199,7 +202,8 @@ class VideoSession:
         self.decoder = None
         try:
             if source.kind != "file":
-                self.producer = (producer_factory or subprocess.Popen)(source.streamlink_command(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                launch = producer_factory or (partial(subprocess.Popen, env=playback_environment()) if source.kind == "twitch" else subprocess.Popen)
+                self.producer = launch(source.streamlink_command(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 self._thread(self._logs, self.producer.stderr, "streamlink")
             self.decoder = subprocess.Popen(ffmpeg_command(ffmpeg, source, file_offset=file_offset,
                                                            keyframes_only=keyframes_only, codec=self.codec),
