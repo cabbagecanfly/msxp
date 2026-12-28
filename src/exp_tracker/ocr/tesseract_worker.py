@@ -37,6 +37,7 @@ import time
 if __name__ == '__main__':  # The worker runs as a script, possibly from a venv without this checkout.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from exp_tracker.runtime.video import CaptureError  # noqa: E402
+from exp_tracker.twitch.twitch_auth import without_credentials  # noqa: E402
 
 HEADER = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
 MAX_PIXELS = 20_000_000       # scan() caps at 1080p-equivalent x 3 per side = 18.7 MP.
@@ -239,7 +240,7 @@ class ResidentTesseract:
         self._stop()
         # One OCR thread per worker, as msxp tracker sets for the CLI; the pool provides parallelism.
         self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+                                        stderr=subprocess.DEVNULL, env={**without_credentials(), 'OMP_THREAD_LIMIT': '1'})
         # close() sets closed before reading self.process, so a close racing this start is seen
         # either here or by close() itself; never both missed.
         if self.closed:

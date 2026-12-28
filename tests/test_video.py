@@ -3,6 +3,7 @@ import importlib
 from io import BytesIO
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -10,6 +11,7 @@ import time
 from PIL import Image
 import pytest
 
+from exp_tracker.runtime import video
 from exp_tracker.runtime.video import CaptureError, Frame, Source, VideoSession, ffmpeg_command, read_png, read_ppm
 
 
@@ -111,6 +113,70 @@ def test_file_seek_does_not_use_scientific_notation():
     assert command[command.index("-ss") + 1] == "0.000000"
     assert command[command.index("-threads") + 1] == "1"
     assert command[command.index("-skip_frame") + 1] == "nokey"
+
+
+@pytest.fixture
+def fresh_confinement():
+    video.confinement.cache_clear()
+    yield video.confinement
+    video.confinement.cache_clear()
+
+
+@pytest.mark.parametrize("platform,results,reason", [
+    ("win32", [], "it needs Linux"),
+    ("linux", [FileNotFoundError("setpriv is missing")], "setpriv is missing"),
+    ("linux", [(1, "setpriv: unrecognized option '--landlock-access'\nTry help")], "unrecognized option"),
+    ("linux", [(0, ""), (0, "")], "did not enforce it"),
+])
+def test_unconfined_ffmpeg_still_runs_but_warns_once(monkeypatch, capsys, fresh_confinement, platform, results, reason):
+    results = iter(results)
+    def run(command, **options):
+        result = next(results)
+        if isinstance(result, Exception):
+            raise result
+        return subprocess.CompletedProcess(command, result[0], "", result[1])
+    monkeypatch.setattr(video.sys, "platform", platform)
+    monkeypatch.setattr(video.subprocess, "run", run)
+    for _ in range(2):
+        assert ffmpeg_command("ffmpeg", Source("twitch", "example"))[0] == "ffmpeg"
+    log = capsys.readouterr().err
+    assert log.count("WARNING: FFmpeg confinement is OFF") == 1 and reason in log
+
+
+def test_confined_ffmpeg_gets_the_prefix_only_for_streams(monkeypatch, capsys, fresh_confinement):
+    codes = iter([0, 1])  # FFmpeg starts; a file outside the allowed folders is refused.
+    monkeypatch.setattr(video.sys, "platform", "linux")
+    monkeypatch.setattr(video.subprocess, "run", lambda command, **_: subprocess.CompletedProcess(command, next(codes), "", ""))
+    command = ffmpeg_command("ffmpeg", Source("twitch", "example"))
+    assert command[:len(video.CONFINE) + 1] == [*video.CONFINE, "ffmpeg"]
+    assert ffmpeg_command("ffmpeg", Source("file", "example.mp4"))[0] == "ffmpeg"
+    assert "WARNING" not in (log := capsys.readouterr().err) and "confinement: on" in log
+
+
+def test_decoder_and_ocr_children_do_not_inherit_twitch_credentials(monkeypatch):
+    from exp_tracker.ocr.tesseract_worker import ResidentTesseract
+    from exp_tracker.runtime.capture import ResidentNeural
+    for key in ("TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET", "TWITCH_PLAYBACK_TOKEN"):
+        monkeypatch.setenv(key, "synthetic")
+    show = "import os, sys; print([key for key in os.environ if key.startswith('TWITCH_')], file=sys.%s, flush=True)"
+    monkeypatch.setattr(video, "ffmpeg_command", lambda *a, **kw: [sys.executable, "-c", show % "stderr"])
+    session = VideoSession(Source("file", "synthetic"))
+    session.decoder.wait(timeout=20)
+    session.close()
+    assert bytes(session.logs["ffmpeg"]).strip() == b"[]"
+    resident = ResidentNeural()
+    try:
+        assert resident((sys.executable, "-c", show % "stdout"), b"", 20).strip() == b"[]"
+    finally:
+        resident.close()
+    started = {}
+    def popen(command, **options):
+        started.update(options["env"])
+        raise OSError("stop here")
+    monkeypatch.setattr("exp_tracker.ocr.tesseract_worker.subprocess.Popen", popen)
+    with pytest.raises(OSError, match="stop here"):
+        ResidentTesseract([sys.executable])._start()
+    assert started["OMP_THREAD_LIMIT"] == "1" and not any(key.startswith("TWITCH_") for key in started)
 
 
 def bare_session(frame=None):

@@ -153,3 +153,21 @@ if __name__=='__main__':
         result=subprocess.run([sys.executable,str(script),'hls://'+base+'/hung.m3u8'],
             capture_output=True,timeout=25,env=env)
         assert result.returncode==0,result.stderr.decode(errors='replace')
+
+
+def test_confinement_keeps_children_from_our_files_and_credentials_or_warns(monkeypatch,tmp_path,capsys):
+    from exp_tracker.runtime import video
+    monkeypatch.setenv('TWITCH_PLAYBACK_TOKEN','syntheticToken')
+    video.confinement.cache_clear()
+    prefix=video.confinement(shutil.which('ffmpeg'));log=capsys.readouterr().err
+    if not prefix:  # E.g. Ubuntu 24.04, whose setpriv has no Landlock options.
+        assert 'WARNING: FFmpeg confinement is OFF' in log
+        return
+    secret=tmp_path/'secret';secret.write_text('private')
+    parent=subprocess.Popen(['sleep','30'])
+    try:
+        for path in (secret,f'/proc/{parent.pid}/environ'):
+            assert subprocess.run(['cat',path],capture_output=True).returncode==0
+            assert subprocess.run([*prefix,'cat',path],capture_output=True).returncode!=0
+        assert subprocess.run([*prefix,'touch',tmp_path/'new'],capture_output=True).returncode!=0
+    finally:parent.kill();parent.wait()

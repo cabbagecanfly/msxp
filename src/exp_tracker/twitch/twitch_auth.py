@@ -50,6 +50,11 @@ def credentials(env_file=None,environ=None,*,keys=KEYS):
     return values
 
 
+def without_credentials():
+    """The environment for child processes that never sign in to Twitch."""
+    return {key:value for key,value in os.environ.items() if not key.startswith('TWITCH_')}
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None  # Never forward authentication headers or POST secrets elsewhere.

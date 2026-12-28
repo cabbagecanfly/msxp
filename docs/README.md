@@ -96,7 +96,7 @@ and intentional compatibility names are listed in the [migration guide](producti
 
 - [Service proposal](design.md) · [Acquisition investigation](acquisition.md) · [Original feasibility results](results.md)
 - [Historical agent sandbox notes](agent-setup.md) · [Legacy developer README](legacy-readme.md)
-- [Original Ubuntu installation](vps-deployment.md) · [100-viewer readiness](vps-readiness.md)
+- [Original Ubuntu installation](vps-deployment.md) and [service hardening](vps-deployment.md#service-hardening) · [100-viewer readiness](vps-readiness.md)
 - Earlier capture guides: [multi-stream alpha](multi-alpha.md), [single-stream alpha](local-alpha.md),
   [continuous mode](continuous-alpha.md), [JSON roster (retired)](streamer-roster.md),
   [adopting an existing tracker](existing-tracker-auto-adoption.md), [isolated character trial (retired)](local-live-character-trial.md)

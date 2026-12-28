@@ -26,6 +26,7 @@ from exp_tracker.ocr.recognition import ocr_engine
 from exp_tracker.runtime.video import CaptureError, Source, VideoSession
 from exp_tracker.ocr.diagnostic_types import parse_percentage_only, partial_percentage
 from exp_tracker.storage.store import Store
+from exp_tracker.twitch.twitch_auth import without_credentials
 from exp_tracker.history.diagnostics import Diagnostics
 from exp_tracker.ocr import hud_spotter
 from exp_tracker.ocr.hud_locator import CachedLocator, bar_checked, locate, level_reading
@@ -85,7 +86,7 @@ class ResidentNeural:
             if process is None or process.poll() is not None:
                 self._stop(command)
                 try:
-                    process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+                    process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=without_credentials())
                 except OSError:
                     raise CaptureError('neural_worker_failed') from None
                 lines=queue.Queue()
@@ -149,7 +150,7 @@ def neural_line(crop, python, timeout, level_crop=None, *, experimental_neural_l
         try:
             result = subprocess.run(command,
                                     input=payload, stdout=subprocess.PIPE,
-                                    stderr=subprocess.DEVNULL, timeout=timeout, check=False)
+                                    stderr=subprocess.DEVNULL, timeout=timeout, check=False, env=without_credentials())
         except subprocess.TimeoutExpired:
             raise CaptureError('neural_timeout') from None
         if result.returncode or len(result.stdout) > 65536:

@@ -117,7 +117,8 @@ process, and removes the file when Streamlink exits, including handled errors.
 This is an internal temporary file, not another operator-maintained location.
 A forced process kill or crash can leave a private temporary file until temp
 cleanup; the VPS service already uses `PrivateTmp=yes`. Normal process arguments,
-capture records and public responses contain no token. `--no-config` still blocks
+capture records and public responses contain no token. FFmpeg and the OCR workers do not receive it
+([FFmpeg confinement](vps-deployment.md#ffmpeg-confinement)). `--no-config` still blocks
 automatic global/plugin configs. No generic HTTP authorization header is added.
 
 To disable, set this in the existing secrets file, then restart capture:

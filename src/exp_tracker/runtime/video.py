@@ -1,7 +1,7 @@
 """Bounded Streamlink -> FFmpeg -> latest frame pipeline. No image files or credentials."""
 
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cache, cached_property
 import hashlib
 from datetime import datetime, timezone
 from io import BytesIO
@@ -16,6 +16,7 @@ import time
 from PIL import Image
 
 from ..twitch.streamlink_playback import playback_token
+from ..twitch.twitch_auth import without_credentials
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 MAX_PNG_BYTES = 32 * 1024 * 1024
@@ -109,8 +110,40 @@ class Source:
                 "--ringbuffer-size", "4M", "--hls-live-edge", "2", *codecs, "--stdout", url, self.quality]
 
 
+# Landlock (Linux): only system programs and libraries can be opened, not our files, secrets or other processes' /proc.
+CONFINE = ("setpriv", "--no-new-privs", "--landlock-access", "fs",
+           "--landlock-rule", "path-beneath:execute,read-file,read-dir:/usr",
+           "--landlock-rule", "path-beneath:read-file:/etc/ld.so.cache")
+
+
+@cache
+def confinement(ffmpeg):
+    """Command prefix confining FFmpeg, which decodes untrusted video; empty, with a warning, where that cannot work."""
+    def probe(*command):
+        return subprocess.run([*CONFINE, *command], env=without_credentials(), stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, errors="replace", timeout=10)
+    reason = "it needs Linux"
+    if sys.platform == "linux":
+        try:
+            started = probe(ffmpeg, "-version")
+            if started.returncode:
+                reason = (started.stderr.strip().splitlines() or ["FFmpeg did not start"])[0]
+            elif probe("cat", "/etc/passwd").returncode == 0:
+                reason = "the kernel did not enforce it"
+            else:
+                print("FFmpeg confinement: on (Landlock).", file=sys.stderr, flush=True)
+                return CONFINE
+        except (OSError, subprocess.SubprocessError) as error:
+            reason = str(error)
+    print(f"WARNING: FFmpeg confinement is OFF: {reason}. Capture continues, but a malicious video that exploits FFmpeg "
+          "could read this account's files and Twitch credentials (docs/vps-deployment.md#ffmpeg-confinement).",
+          file=sys.stderr, flush=True)
+    return ()
+
+
 def ffmpeg_command(executable, source, *, file_offset=0, keyframes_only=True, codec="ppm"):
-    command = [executable, "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1"]
+    confined = () if source.kind == "file" else confinement(executable)  # Local videos are opened by path.
+    command = [*confined, executable, "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1"]
     if keyframes_only:
         command += ["-skip_frame", "nokey"]
     if source.kind == "file":
@@ -170,6 +203,7 @@ class VideoSession:
                 self._thread(self._logs, self.producer.stderr, "streamlink")
             self.decoder = subprocess.Popen(ffmpeg_command(ffmpeg, source, file_offset=file_offset,
                                                            keyframes_only=keyframes_only, codec=self.codec),
+                                            env=without_credentials(),
                                             stdin=subprocess.PIPE if self.producer else subprocess.DEVNULL,
                                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             self._thread(self._logs, self.decoder.stderr, "ffmpeg")

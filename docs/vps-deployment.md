@@ -232,6 +232,29 @@ migration's process start is unaffected. Decide before go-live whether to pin li
 endings (for example `*.json -text` in `.gitattributes` and re-checking out the
 Windows file), or to accept the differing hash.
 
+## Service hardening
+
+Capture, OCR and the API all run as `msxp`, so removing a secret from one process's environment is
+not enough: programs with the same user can read each other's environment and `/etc/msxp`.
+
+### FFmpeg confinement
+
+FFmpeg decodes video that streamers control. For network streams, the tracker starts it through
+`setpriv` with [Landlock](https://docs.kernel.org/userspace-api/landlock.html): it can open only
+`/usr` and the library cache, not the database, `/etc/msxp` or other processes' memory and environment.
+FFmpeg and the OCR workers also start without any `TWITCH_*` variable. FFmpeg can still use the network.
+
+Nothing needs configuring. The tracker tests this once at startup and logs one of:
+
+```
+FFmpeg confinement: on (Landlock).
+WARNING: FFmpeg confinement is OFF: <reason>. ...
+```
+
+With the warning, capture works as before but without this protection. It needs Linux with Landlock,
+a `setpriv` with Landlock options (Ubuntu 26.04 has them, 24.04 does not) and FFmpeg installed under `/usr`.
+Windows and macOS always log the warning.
+
 ## Backups and restore
 
 Keep the provider's seven-day automatic server snapshots and use
