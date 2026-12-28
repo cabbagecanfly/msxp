@@ -24,11 +24,15 @@ KillMode=control-group
 TimeoutStopSec=60
 Restart=on-failure
 RestartSec=5
+# Above every peak seen in 60 days on an 8 GB server (3.4 GB); one thread serves each open request.
+MemoryMax=55%
+TasksMax=512
 NoNewPrivileges=yes
 # The API needs the client ID and secret for live status, never the playback token: not in its own environment,
 # in /etc/msxp, or (PrivatePIDs, systemd 257+) in the tracker's process. Older systemd ignores PrivatePIDs, so ExecStartPre says so.
 UnsetEnvironment=TWITCH_PLAYBACK_TOKEN
-InaccessiblePaths=-/etc/msxp
+# Backups too: SQLite needs private/ writable, so hide the copies that recovery depends on.
+InaccessiblePaths=-/etc/msxp -/opt/msxp/app/private/backups -/opt/msxp/app/private/manual-backups
 PrivatePIDs=yes
 ProtectSystem=strict
 # SQLite readers may need the existing WAL/SHM directory; Store opens history mode=ro.

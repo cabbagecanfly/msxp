@@ -19,10 +19,15 @@ KillMode=mixed
 TimeoutStopSec=60
 Restart=on-failure
 RestartSec=15
+# Above every peak seen in 60 days on an 8 GB server (4.8 GB). continue: losing one worker must not stop capture.
+MemoryMax=70%
+TasksMax=512
+OOMPolicy=continue
 
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/opt/msxp/app/private
+ReadOnlyPaths=-/opt/msxp/app/private/backups -/opt/msxp/app/private/manual-backups
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes

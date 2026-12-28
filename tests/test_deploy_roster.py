@@ -180,7 +180,7 @@ def test_split_services_are_opt_in_and_restart_independently():
             assert f'--ocr-python {SERVER_OCR}' in line
             assert '--public-only' not in line and '--twitch-status' not in line
     # The API never receives the playback token and says so when this systemd cannot hide the tracker's process.
-    assert '\nUnsetEnvironment=TWITCH_PLAYBACK_TOKEN\nInaccessiblePaths=-/etc/msxp\nPrivatePIDs=yes\n' in api
+    assert {'UnsetEnvironment=TWITCH_PLAYBACK_TOKEN','PrivatePIDs=yes'}<=set(api.splitlines()) and 'InaccessiblePaths=-/etc/msxp ' in api
     assert 'ExecStartPre=-/bin/sh' in api and 'WARNING: API process isolation is OFF' in api
     assert 'UnsetEnvironment' not in capture  # Streamlink playback needs it.
     installer=(DEPLOY/'install-ubuntu.sh').read_text()
@@ -201,3 +201,13 @@ def test_caddy_admin_is_a_socket_in_caddys_private_folder():
     caddy = (DEPLOY / 'Caddyfile').read_text()
     assert '\n\tadmin unix//var/lib/caddy/admin.sock\n' in caddy
     assert "'s#^\\tadmin .*#\\tadmin off#'" in (DEPLOY / 'offline-check.sh').read_text()
+
+
+def test_services_cap_memory_and_protect_backups():
+    read=lambda name:(DEPLOY/name).read_text()
+    api,tracker=read('msxp-api.service'),read('msxp-tracker.service')
+    assert 'MemoryMax=55%' in api and 'MemoryMax=70%' in tracker and 'MemoryMax=30%' in read('msxp-retention.service')
+    assert all('TasksMax=512' in unit and 'MemoryHigh' not in unit and 'CPUQuota' not in unit for unit in (api,tracker))
+    assert 'OOMPolicy=continue' in tracker  # Losing one OCR or video process must not stop capture.
+    assert '-/opt/msxp/app/private/backups' in next(l for l in api.splitlines() if l.startswith('InaccessiblePaths='))
+    assert '-/opt/msxp/app/private/backups' in next(l for l in tracker.splitlines() if l.startswith('ReadOnlyPaths='))

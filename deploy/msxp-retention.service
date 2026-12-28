@@ -19,6 +19,7 @@ ExecStart=/opt/msxp/app/.venv/bin/python -m exp_tracker.storage.retention --db $
 # Capture and OCR keep priority; the write lock itself is held ~0.1 s per batch.
 Nice=10
 CPUWeight=20
+MemoryMax=30%
 IOSchedulingClass=idle
 TimeoutStartSec=20min
 # Exit 75: another pass holds the lock or SQLite stayed busy; the timer simply tries again.
