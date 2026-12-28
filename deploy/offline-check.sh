@@ -54,5 +54,9 @@ check 'tracker itself refuses developer routes' 404 yes http://127.0.0.1:18765/d
 encoding=$(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' "$BASE/api/players" | tr -d '\r' | grep -i '^content-encoding:' | cut -d' ' -f2 || true)
 [ "$encoding" = gzip ] && echo 'PASS responses are compressed (gzip)' || { echo "FAIL compression: '$encoding'"; failed=1; }
 
+# Last, because it uses up this address's allowance: a flood is refused even when it claims other addresses.
+limited=$(seq 200 | xargs -P 10 -I N curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 192.0.2.N' "$BASE/api/players/nobody" | grep -c 429 || true)
+[ "$limited" -gt 0 ] && echo "PASS a flood is limited ($limited of 200 refused)" || { echo "FAIL rate limit: $limited of 200 refused"; failed=1; }
+
 [ "$failed" = 0 ] && echo 'Offline check passed.' || { echo 'Offline check FAILED; logs:'; tail -5 "$tmp/tracker.log" "$tmp/caddy.log"; }
 exit "$failed"

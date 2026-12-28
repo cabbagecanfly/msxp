@@ -8,6 +8,8 @@ import shutil
 import sqlite3
 import subprocess
 import threading
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -452,3 +454,31 @@ def test_legacy_diagnostic_urls_keep_the_same_private_read_only_boundary(databas
             else:assert before[2]==after[2]
     with server.create_server(database,port=0,public_only=True) as httpd:
         for old in server.DIAGNOSTIC_ROUTE_ALIASES:assert request((httpd,None),old)[0]==404
+
+
+def test_rate_limit_allows_a_burst_then_a_steady_rate_per_address():
+    now=[0.];limit=server.RateLimit(rate=5,burst=60,clock=lambda:now[0])
+    assert [limit.allow('192.0.2.1') for _ in range(61)]==[True]*60+[False]
+    assert limit.allow('192.0.2.2')  # Others are unaffected.
+    now[0]=1;assert [limit.allow('192.0.2.1') for _ in range(6)]==[True]*5+[False]
+    assert all(limit.allow('2001:db8::%x'%i) for i in range(60)) and not limit.allow('2001:db8::ffff') and limit.allow('2001:db8:0:1::1')
+    limit.limit=3;now[0]=100;limit.allow('192.0.2.9')
+    assert len(limit.buckets)==1  # Refilled buckets are dropped, so many addresses cannot grow memory for good.
+
+
+def test_flooding_visitor_gets_429_with_cors_and_local_requests_are_unlimited(tmp_path):
+    database=tmp_path/'tracker.sqlite3'
+    with Store(database):pass
+    site='https://pages.example'
+    with server.create_server(database,port=0,public_only=True,cors_origins=[site]) as httpd:
+        httpd.quiet=True;threading.Thread(target=httpd.serve_forever,daemon=True).start()
+        def status(**headers):
+            request=urllib.request.Request(f'http://127.0.0.1:{httpd.server_port}/api/players/bad!',headers=headers)
+            try:urllib.request.urlopen(request,timeout=5)
+            except urllib.error.HTTPError as error:return error.code,dict(error.headers),json.loads(error.read())
+        visitor={'X-Forwarded-For':'198.51.100.1, 192.0.2.1','Origin':site}
+        assert [status(**visitor)[0] for _ in range(120)]==[400]*120
+        while (reply:=status(**visitor))[0]!=429:pass
+        assert reply[1]['Retry-After']=='1' and reply[1]['Access-Control-Allow-Origin']==site and reply[2]['error']=='rate_limited'
+        assert {status()[0] for _ in range(130)}=={400}
+        httpd.shutdown()

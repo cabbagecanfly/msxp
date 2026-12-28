@@ -3,12 +3,14 @@
 import argparse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ipaddress
 import json
 from pathlib import Path
 import re
 import sqlite3
 import sys
 import threading
+import time
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from ..legacy import DIAGNOSTIC_ROUTE_ALIASES
@@ -79,6 +81,30 @@ LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 ORIGIN = re.compile(rf"https://{LABEL}(?:\.{LABEL})+(?::[0-9]{{1,5}})?|http://(?:localhost|127\.0\.0\.1)(?::[0-9]{{1,5}})?")
 
 
+class RateLimit:
+    """Token buckets per visitor address: a burst, then a steady rate. A player page or overlay polls every 2 s, so
+    about 20 fit behind one address; the busiest real visitor made about 80 requests a minute (December 2026)."""
+
+    def __init__(self, rate=10, burst=120, clock=time.monotonic):
+        self.rate = rate;self.burst = burst;self.clock = clock
+        self.buckets = {};self.limit = 10_000;self.lock = threading.Lock()
+
+    def allow(self, address):
+        try:
+            address = ipaddress.ip_address(address)
+            if address.version == 6:address = int(address) >> 64  # One connection can use a whole /64.
+        except ValueError:pass
+        with self.lock:
+            now = self.clock()
+            if len(self.buckets) >= self.limit:  # A refilled bucket is the same as none.
+                self.buckets = {k: v for k, v in self.buckets.items() if now - v[1] < self.burst / self.rate}
+                self.limit = max(10_000, 2 * len(self.buckets))
+            tokens, at = self.buckets.get(address, (self.burst, now))
+            tokens = min(self.burst, tokens + (now - at) * self.rate)
+            self.buckets[address] = (tokens - (tokens >= 1), now)
+            return tokens >= 1
+
+
 class TrackerHTTPServer(ThreadingHTTPServer):
     # The socketserver default of 5 refused connections at 100 viewers while a build held the GIL.
     request_queue_size = 128
@@ -122,6 +148,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self):
+        # Caddy sets this header itself, replacing whatever a visitor sent. Requests without it are local.
+        visitor = self.headers.get('X-Forwarded-For')
+        if visitor and not self.server.rate_limit.allow(visitor.rsplit(',', 1)[-1].strip()):
+            self.reply(429, {'error':'rate_limited','retry_after_seconds':1}, headers=[('Retry-After','1')]);return
         path = unquote(urlsplit(self.path).path)
         path = DIAGNOSTIC_ROUTE_ALIASES.get(path,path)
         dashboard = re.fullmatch(r"/dashboard/([^/]*)", path)
@@ -339,6 +369,7 @@ def create_server(database, *, port=8765, diagnostic_log=None, diagnostic_dashbo
     server.active_run_ids = set()
     server.coordinator_status = {}
     server.directory_cache = {}
+    server.rate_limit = RateLimit()
     server.directory_lock = threading.Lock()
     server.eta_cache={}
     server.checkpoints={}  # Exact resumable causal replay state; see rolling_history.replay().
