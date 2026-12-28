@@ -33,10 +33,24 @@ def check_first_playable():
     HLSStream._check_streams = classmethod(check_until_playable)
 
 
+def prefer_original():
+    """Streamlink ranks qualities by the sum of the numbers in their names, so its 'best' is Twitch's recompressed 720p30
+    copy, not a 30 fps streamer's own 720p with twice the bitrate. Copies always name their frame rate: a bare name is the original."""
+    from streamlink.plugin.plugin import Plugin
+
+    weigh = Plugin.stream_weight.__func__
+
+    def weigh_original(cls, stream):
+        weight, group = weigh(cls, stream)
+        return weight + 31 * bool(re.fullmatch(r'\d+p', stream)), group  # Just above a 30 fps copy.
+    Plugin.stream_weight = classmethod(weigh_original)
+
+
 def main():
     from streamlink_cli.main import main as streamlink_main
 
     check_first_playable()
+    prefer_original()
     token = playback_token()
     if not token:
         return streamlink_main()

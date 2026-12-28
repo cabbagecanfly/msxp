@@ -11,6 +11,7 @@ from exp_tracker.runtime.video import Source
 
 
 REAL_CHECK = playback.check_first_playable
+REAL_PREFER = playback.prefer_original
 
 
 @pytest.fixture(autouse=True)
@@ -18,6 +19,7 @@ def private_credentials(tmp_path, monkeypatch):
     monkeypatch.setattr(twitch_auth, 'DEFAULT_ENV_FILE', tmp_path / '.env')
     monkeypatch.delenv('TWITCH_PLAYBACK_TOKEN', raising=False)
     monkeypatch.setattr(playback, 'check_first_playable', lambda: None)  # It changes Streamlink for the whole process.
+    monkeypatch.setattr(playback, 'prefer_original', lambda: None)
 
 
 def test_dotenv_token_and_environment_precedence(monkeypatch):
@@ -91,7 +93,8 @@ def test_anonymous_launcher_creates_no_temporary_config(monkeypatch):
     monkeypatch.setattr(playback, 'TemporaryDirectory', lambda **kwargs: pytest.fail('anonymous playback needs no config'))
     called = []
     monkeypatch.setattr(playback, 'check_first_playable', lambda: called.append(1))
-    assert playback.main() == 0 and called == [1]
+    monkeypatch.setattr(playback, 'prefer_original', lambda: called.append(2))
+    assert playback.main() == 0 and called == [1, 2]
 
 
 @pytest.mark.parametrize('broken,names,asked', [
@@ -123,3 +126,19 @@ def test_only_the_first_playable_quality_is_asked_for(monkeypatch, broken, names
     REAL_CHECK()
     streams = twitch.TwitchHLSStream.parse_variant_playlist(Streamlink(), 'https://example.test/master', check_streams=True)
     assert list(streams) == names and requested == asked
+
+
+@pytest.mark.parametrize('best,others', [
+    ('720p', ['720p30', '480p30', '160p30', 'audio_only']), ('736p', ['720p30', '480p30']), ('480p', ['480p30', '360p30']),
+    ('1080p', ['720p30', '480p30']), ('1080p60', ['720p60', '480p30']), ('936p60', ['720p60']), ('1440p60', ['1080p60', '1080p'])])
+def test_best_is_the_streamers_original_not_twitchs_copy(monkeypatch, best, others):
+    pytest.importorskip('streamlink')
+    from streamlink import Streamlink
+    from streamlink.plugin.plugin import Plugin
+    from streamlink.stream.hls import HLSStream
+    monkeypatch.setattr(Plugin, 'stream_weight', Plugin.__dict__['stream_weight'])  # Restored after the test.
+    REAL_PREFER()
+    class Example(Plugin):
+        def _get_streams(self):return {name: HLSStream(self.session, name) for name in [*others, best]}
+    streams = Example(Streamlink(), 'https://example.test').streams()
+    assert streams['best'] is streams[best] and set(streams) == {*others, best, 'best', 'worst'}

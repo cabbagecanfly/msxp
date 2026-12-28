@@ -315,6 +315,23 @@ A frame is also hashed once per capture (`Frame.sha256`), and region scans no lo
 Production reading quality in the 24 hours before: 82 of 41,965 HUD frames (0.20 %) stayed
 unusable after grammar repair; the largest group is `%` read as `×`. No grammar change was made.
 
+## The original, not Twitch's copy (2026-12-28)
+
+Streamlink 8.6.2 ranks qualities by adding the numbers in their names, so for a 720p stream at 30 fps `best` meant Twitch's recompressed
+`720p30` (750, 2.4 Mbps) instead of the streamer's own `720p` (720, 4.7 Mbps). `streamlink_playback.prefer_original()` ranks a name
+without a frame rate just above a 30 fps copy; named qualities still work. Of 14 tracked streams live that day it changes two, both 720p at
+30 fps; the other 12 already used the original. Like the check below, it applies when a playback token is set.
+
+| 16 alternating local captures each | Twitch's copy | The original |
+| --- | --- | --- |
+| Streamer_X, EXP and percentage read without any repair | 2 | 16 |
+| Streamer_X, level 56 read by both readers | 7 | 16 |
+| Streamer_W (tiny HUD), percentage read | 14 | 14 (an overlay covered the bar in the others) |
+| Start to first picture, median (Streamer_X / Streamer_W) | 1.31 / 1.29 s | 1.29 / 1.36 s |
+| Downloaded by then, median | 311 / 311 KB | 467 / 532 KB |
+
+The copy's blur read level 56 as 55, so the level guard held readings whose EXP was right. Not yet measured on the VPS.
+
 ## Asking Twitch about one quality only (2026-12-27)
 
 Before playing, Streamlink 8.6.2 downloads the playlist of every quality Twitch offers (about 6, one after another) to see whether the
