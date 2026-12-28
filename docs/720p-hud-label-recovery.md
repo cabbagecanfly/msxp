@@ -359,7 +359,7 @@ The game hides the EXP number from 1,000,000, so high levels show only `[4.61%]`
 between video pixels once the number was gone, compression closed its gap, and 4.61 to 4.67 were shown as 4.81 to 4.87. The neural reader scored
 those misreads up to .99, and nine crop treatments (larger, grayscale, neutral, contrast, tight) all still misread some frames.
 
-The pixels do differ. `ocr/blurred_six.py` runs in the neural worker when a percentage without an EXP number shows an 8. It draws the text in the
+The pixels do differ. `ocr/font_check.py` runs in the neural worker when a percentage without an EXP number shows an 8. It draws the text in the
 game's own font (the bitmaps `/local` uses) at the crop's size, finds its place, and compares how well a 6 and an 8 explain the crop. A clear 6
 replaces the 8, a clear 8 stays, and a readable crop where neither wins, or a 5 beats both, gives no reading. The history plays no part, so a real jump from a quest
 reward still shows. The original text and both scores stay in `neural.blurred_six`.
@@ -389,3 +389,20 @@ Stress test, 132 real 6s and 148 real 8s of 18 streams, each asked about as an 8
 
 The other 8s were skipped or not checked. A missed 6 is skipped or stays the 8 the reader saw. All 47 real 5s asked about as 8s were skipped.
 Not tested on footage: HP to MP over 164 px (two streams).
+
+## An opening bracket read as 1 (2026-12-27)
+
+The same stream's `[5.02%]` was often read as `15.02%1`. The bracket repair needs two digits after that 1, so it stood as 15.02%. The jump
+quarantine held it at first, but the character stood still and the repeats confirmed it. `settle_bracket` in `ocr/font_check.py` draws both
+`[5.02%` and `[15.02%` over any `1D.DD%` without an EXP number and keeps the better one. If neither clearly wins there is no reading, or
+the reader's own text when it saw the bracket too. The original text and score stay in `neural.bracket_check`.
+
+| Keyframes from recordings, full reader | Before | After |
+| --- | --- | --- |
+| 986 of `[5.02%]`: right, wrong, unreadable | 618, 288, 80 | 906, 0, 80 |
+| 18 of a real `[10.18%]` to `[10.47%]`: right | 18 | 18 |
+| Median time per reading it checks | | 9 to 10 ms more |
+
+Asked directly on 42 and 18 of those crops, resized .65 to 2 times, 80 to 133% of their height and as JPEG at quality 40 and 15: none wrong. At 133%
+height all were skipped. Real 10 to 19% without an EXP number came from one stream only; no other recording of it was available. Tiny
+HUDs (crops under 82 px wide) are not checked.

@@ -5,6 +5,7 @@ import hashlib
 from importlib.metadata import version
 import json
 from pathlib import Path
+import re
 import struct
 import sys
 import time
@@ -73,13 +74,14 @@ def recognize_fields(engine,image,level_payload=None,*,experimental=False):
                     break
             except Exception:
                 pass  # A failed optional retry leaves the original evidence available to the normal guards.
-    if '8' in (result['text'] or ''):
+    for key,suspect in (('bracket_check',r'\[?1\d\..*'),('blurred_six',r'.*8.*')):
+        if not re.fullmatch(suspect,result['text'] or ''):continue
         try:
-            from exp_tracker.ocr.blurred_six import settle
-            settled=settle(source,result['text'])
+            from exp_tracker.ocr import font_check
+            settled=(font_check.settle_bracket if key=='bracket_check' else font_check.settle)(source,result['text'])
         except Exception:
             settled=None  # The reading then stands as it would without this check.
-        if settled is not None:result['text'],result['blurred_six']=settled
+        if settled is not None:result['text'],result[key]=settled
     if experimental:
         result['neural_level']=empty_level('missing_crop')
         if level_payload:

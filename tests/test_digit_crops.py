@@ -1,6 +1,6 @@
 """Real EXP digits and level badges, cut out exactly as the server cuts them, through the server's readers.
 
-The only footage in Git: 44 small crops of digits, with no names, faces or chat. They test reading, not finding
+The only footage in Git: 47 small crops of digits, with no names, faces or chat. They test reading, not finding
 the status bar, which needs whole frames (test_recorded_streams.py, test_live_capture_regressions.py).
 """
 import json
@@ -47,7 +47,7 @@ def test_real_exp_digits_are_read_correctly(reader, item):
 def test_a_blurred_6_is_told_from_an_8_by_its_pixels(file, six):
     """Both digits are asked about directly, whatever the reader makes of them today."""
     if not OCR.is_file():pytest.skip('OCR environment absent (msxp install)')
-    code = ("import sys;sys.path.insert(0,'src');from PIL import Image;from exp_tracker.ocr.blurred_six import settle;"
+    code = ("import sys;sys.path.insert(0,'src');from PIL import Image;from exp_tracker.ocr.font_check import settle;"
             "crop=Image.open(sys.argv[1]).convert('RGB');print(settle(crop,sys.argv[2])[0],settle(crop,'1,234[4.81%]'),"
             "settle(Image.new('RGB',crop.size),sys.argv[2])[0])")
     read = next(f"[{i['percentage']:.2f}%]" for i in LABELS if i['file'] == file).replace('6', '8')
@@ -59,10 +59,22 @@ def test_a_blurred_6_is_told_from_an_8_by_its_pixels(file, six):
 
 def test_a_5_read_as_8_is_skipped_not_turned_into_a_6():
     if not OCR.is_file():pytest.skip('OCR environment absent (msxp install)')
-    code = ("import sys;sys.path.insert(0,'src');from PIL import Image;from exp_tracker.ocr.blurred_six import settle;"
+    code = ("import sys;sys.path.insert(0,'src');from PIL import Image;from exp_tracker.ocr.font_check import settle;"
             "print(settle(Image.open(sys.argv[1]).convert('RGB'),'[57.88%]'))")
     result = subprocess.run([str(OCR), '-c', code, str(CROPS / 'exp-21.png')], cwd=ROOT, capture_output=True, text=True, check=True)
     assert result.stdout.startswith('(None,')  # The crop shows [57.85%].
+
+
+@pytest.mark.parametrize('file,one', [('exp-29.png', False), ('exp-30.png', False), ('exp-31.png', True)])
+def test_a_bracket_read_as_1_is_told_from_a_real_1_by_its_pixels(file, one):
+    if not OCR.is_file():pytest.skip('OCR environment absent (msxp install)')
+    code = ("import sys;sys.path.insert(0,'src');from PIL import Image;from exp_tracker.ocr.font_check import settle_bracket as settle;"
+            "crop=Image.open(sys.argv[1]).convert('RGB');black=Image.new('RGB',crop.size);tail=sys.argv[2];"
+            "print(settle(crop,'1'+tail)[0],settle(crop,'[1'+tail)[0],settle(crop,'['+tail),settle(black,'1'+tail)[0],settle(black,'[1'+tail)[0])")
+    tail = next(f"{i['percentage'] % 10:.2f}%]" for i in LABELS if i['file'] == file)
+    result = subprocess.run([str(OCR), '-c', code, str(CROPS / file), tail], cwd=ROOT, capture_output=True, text=True, check=True)
+    settled = ('[1' if one else '[') + tail
+    assert result.stdout.split() == [settled, settled, 'None', 'None', '[1' + tail]  # Nothing to see: no guess.
 
 
 @pytest.mark.parametrize('item', [i for i in LABELS if 'level' in i], ids=lambda i: i['file'])
