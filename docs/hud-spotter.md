@@ -1,6 +1,6 @@
 # HUD spotter: does this frame show the Classic bar at all?
 
-**Status: on trial in a branch; not deployed.** A full-frame HUD search reads the whole picture with Tesseract to learn
+**Status: live since 2026-12-28, after a one-day side-by-side trial.** A full-frame HUD search reads the whole picture with Tesseract to learn
 that there is no bar (modern MapleStory, a browser, a break screen). The spotter answers that from the bar's look, first.
 
 ## How it works
