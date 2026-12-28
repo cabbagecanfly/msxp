@@ -255,6 +255,14 @@ With the warning, capture works as before but without this protection. It needs 
 a `setpriv` with Landlock options (Ubuntu 26.04 has them, 24.04 does not) and FFmpeg installed under `/usr`.
 Windows and macOS always log the warning.
 
+### API service
+
+`msxp-api.service` drops the playback token, hides `/etc/msxp` and, with systemd 257 or newer, hides
+other processes (`PrivatePIDs`). Older systemd ignores that last setting; the API's journal then says
+`WARNING: API process isolation is OFF`. If a container host does not allow new process namespaces,
+the service fails to start; remove `PrivatePIDs=yes` there. The API can still write to `private/`,
+because SQLite needs to create its WAL files there.
+
 ## Backups and restore
 
 Keep the provider's seven-day automatic server snapshots and use

@@ -179,6 +179,10 @@ def test_split_services_are_opt_in_and_restart_independently():
             assert '--capture-only' in line and '--runtime-state' in line
             assert f'--ocr-python {SERVER_OCR}' in line
             assert '--public-only' not in line and '--twitch-status' not in line
+    # The API never receives the playback token and says so when this systemd cannot hide the tracker's process.
+    assert '\nUnsetEnvironment=TWITCH_PLAYBACK_TOKEN\nInaccessiblePaths=-/etc/msxp\nPrivatePIDs=yes\n' in api
+    assert 'ExecStartPre=-/bin/sh' in api and 'WARNING: API process isolation is OFF' in api
+    assert 'UnsetEnvironment' not in capture  # Streamlink playback needs it.
     installer=(DEPLOY/'install-ubuntu.sh').read_text()
     assert 'msxp-api.service' not in installer and 'msxp-tracker-capture-only.conf' not in installer
 
