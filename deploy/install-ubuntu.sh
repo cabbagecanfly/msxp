@@ -3,6 +3,9 @@
 # it enables and starts nothing, creates no database and never contacts Twitch.
 # Usage (root, from a checkout at /opt/msxp/app): sh deploy/install-ubuntu.sh api.example.org
 set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 022
 
 APP=/opt/msxp/app
 HOST=${1:-}
@@ -12,25 +15,34 @@ echo "$HOST" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-
 [ "$(cd "$(dirname "$0")/.." && pwd)" = "$APP" ] || { echo "The checkout must be at $APP (units use that path)." >&2; exit 1; }
 cd "$APP"
 
+# Never adopt a writable checkout or virtualenv and then execute it as root.
+OCR_INSTALL="$APP/deploy/install-ocr-ubuntu.sh"
+unsafe=$(find /opt /opt/msxp "$APP" "$APP/deploy" "$OCR_INSTALL" -maxdepth 0 \
+    \( -type l -o ! -uid 0 -o -perm /002 -o \( -perm /020 ! -gid 0 \) \) -print -quit)
+[ -z "$unsafe" ] && [ -f "$OCR_INSTALL" ] || { echo 'Install from a trusted root-owned checkout.' >&2; exit 1; }
+[ ! -L private ] || { echo 'The private directory must not be a symlink.' >&2; exit 1; }
+
 apt-get update
 apt-get install -y python3 python3-venv tesseract-ocr ffmpeg sqlite3 caddy
-
 id msxp >/dev/null 2>&1 || useradd --system --home-dir /opt/msxp --shell /usr/sbin/nologin msxp
-# Code stays root-owned and read-only to the service; only private/ is writable.
-find "$APP" -path "$APP/private" -prune -o -exec chown root:root {} +  # Rerun-safe: never touches data.
-install -d -o msxp -g msxp -m 0750 "$APP/private" "$APP/private/vps" "$APP/private/backups"
+for path in /opt /opt/msxp "$APP" "$APP/deploy" "$OCR_INSTALL"; do
+    if runuser -u msxp -- test -w "$path"; then
+        echo "The service account can write an installer path: $path" >&2
+        exit 1
+    fi
+done
+sh "$OCR_INSTALL" --check-checkout
+# The checkout stays root-owned. Let msxp manage files below its private directory.
+install -d -o msxp -g msxp -m 0750 "$APP/private"
+runuser -u msxp -- mkdir -p private/vps private/backups
+runuser -u msxp -- sh -c 'test -e private/vps/config.json || install -m 0640 deploy/config.example.json private/vps/config.json'
 
-[ -x .venv/bin/python ] || python3 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -e '.[capture,dev]'
+[ -e .venv ] || /usr/bin/python3 -I -m venv .venv
+.venv/bin/python -I -m pip install --upgrade pip
+.venv/bin/python -I -m pip install -e '.[capture,dev]'
 
-# Isolated neural OCR worker, pinned as in docs/rapidocr-benchmark.md; shadow_capture uses bin/python.
-[ -x private/rapidocr/.venv/bin/python ] || python3 -m venv private/rapidocr/.venv
-private/rapidocr/.venv/bin/python -m pip install --only-binary=:all: --index-url https://pypi.org/simple \
-    rapidocr==3.10.0 onnxruntime==1.31.0 psutil==7.2.2 Pillow==12.3.0
-chown -R msxp:msxp private
+sh "$OCR_INSTALL"
 
-[ -e private/vps/config.json ] || install -o msxp -g msxp -m 0640 deploy/config.example.json private/vps/config.json
 install -d -o root -g msxp -m 0750 /etc/msxp
 [ -e /etc/msxp/msxp.env ] || install -o root -g msxp -m 0640 deploy/msxp.env.example /etc/msxp/msxp.env
 

@@ -69,8 +69,8 @@ The script:
 - installs `python3-venv`, `tesseract-ocr`, `ffmpeg`, `sqlite3` and Caddy (Ubuntu
   2.6.2);
 - creates the `msxp` system user;
-- builds `.venv` (`.[capture,dev]`) and the pinned RapidOCR worker in
-  `private/rapidocr/.venv`;
+- builds `.venv` (`.[capture,dev]`) and provisions the pinned RapidOCR worker in
+  the root-owned `/opt/msxp/ocr/.venv`;
 - installs `deploy/config.example.json` → `private/vps/config.json` and
   `deploy/msxp.env.example` → `/etc/msxp/msxp.env`, unless they already exist;
 - installs the systemd units and the Caddyfile, then runs `caddy validate`.
@@ -78,6 +78,25 @@ The script:
 It **enables and starts nothing**. Code stays root-owned; only `private/` is writable by
 `msxp`. Mutable data must physically live in `/opt/msxp/app/private`, because the
 tools reject paths outside the checkout's `private/`, symlinks included.
+
+The installer checks that its code, packaging inputs, and Python environments are root-controlled.
+Checkout files may be writable by the root group if they have no extended ACL and `msxp` is outside
+that group. Rerunning the installer reuses the verified protected
+OCR environment. The OCR worker runs as `msxp` with read and execute access to the environment.
+
+### Update OCR on an existing VPS
+
+From the reviewed, root-owned checkout, run `sudo sh deploy/install-ocr-ubuntu.sh` to provision
+OCR without reinstalling the base unit or Caddy. For a deployment that needs exact transitive
+version parity, pass `--constraints` with a reviewed, root-owned constraints file. This applies
+when creating the environment. The provisioner reuses an existing trusted installation.
+
+Before switching, run the actual worker on a known crop as `msxp`. Existing roster or capture-only
+overrides must point both `ExecStartPre` and `ExecStart` to `/opt/msxp/ocr/.venv/bin/python`. Review
+your installed override against the repository template and keep its other options. Validate the
+unit, reload systemd, then restart only `msxp-tracker`. Keep the previous override and environment
+until capture recovery and timing checks pass. Windows and other local development setups continue
+to use `private/rapidocr/.venv`.
 
 ## Offline validation (before any live data)
 

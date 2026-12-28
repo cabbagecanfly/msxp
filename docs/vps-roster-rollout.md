@@ -30,7 +30,7 @@ port; the API owns 8765. The bundled commands and approval gates below remain va
   does not change 20s rows into the benchmark's 30s rows. Existing automatic channels
   require adoption receipts; matching Twitch/character names prove nothing.
 - The required pinned OCR interpreter is
-  `/opt/msxp/app/private/rapidocr/.venv/bin/python`. `--check` verifies its presence,
+  `/opt/msxp/ocr/.venv/bin/python`. `--check` verifies its presence,
   FFmpeg/Streamlink and resident Tesseract identity, **not** neural package/model
   health. Check pinned packages and preserve the benchmarked model cache separately.
 - The base unit's `msxp` user, private-only writable path, SIGINT and mixed kill mode
@@ -175,8 +175,8 @@ not reinstall or upgrade packages during rollout. Use Bash for the Ubuntu blocks
 ```bash
 cd /opt/msxp/app
 .venv/bin/python -m pip check
-sudo -u msxp private/rapidocr/.venv/bin/python -m pip check
-sudo -u msxp private/rapidocr/.venv/bin/python -c 'from importlib.metadata import version; expected={"rapidocr":"3.10.0","onnxruntime":"1.31.0","psutil":"7.2.2","Pillow":"12.3.0"}; actual={p:version(p) for p in expected}; print(actual); assert actual==expected'
+sudo -u msxp /opt/msxp/ocr/.venv/bin/python -m pip check
+sudo -u msxp /opt/msxp/ocr/.venv/bin/python -c 'from importlib.metadata import version; expected={"rapidocr":"3.10.0","onnxruntime":"1.31.0","psutil":"7.2.2","Pillow":"12.3.0"}; actual={p:version(p) for p in expected}; print(actual); assert actual==expected'
 command -v ffmpeg streamlink tesseract
 tesseract --version
 REHEARSAL=/opt/msxp/app/private/rollout-rehearsal/tracker.sqlite3 # Choose the new copy.
@@ -188,7 +188,7 @@ namei -l "$REHEARSAL"
 sudo -u msxp env PYTHONPATH=src .venv/bin/python -m exp_tracker.runtime.coordinator \
   --db-roster "$REHEARSAL" --port 18865 --continuous --public-only \
   --cors-origin https://msxp.pages.dev --workers 6 --stagger-capture \
-  --resident-neural --resident-tesseract --ocr-python /opt/msxp/app/private/rapidocr/.venv/bin/python \
+  --resident-neural --resident-tesseract --ocr-python /opt/msxp/ocr/.venv/bin/python \
   --stop-after-seconds 600 --exit-after-capture --check
 timeout 90s sh deploy/offline-check.sh
 ```
@@ -428,7 +428,7 @@ sudo -u msxp env PYTHONPATH=src .venv/bin/python tools/db_streamer_roster.py --d
 sudo -u msxp env PYTHONPATH=src .venv/bin/python -m exp_tracker.runtime.coordinator \
   --db-roster "$DRILL/tracker.sqlite3" --port 18865 --continuous --public-only \
   --cors-origin https://msxp.pages.dev --workers 6 --stagger-capture \
-  --resident-neural --resident-tesseract --ocr-python /opt/msxp/app/private/rapidocr/.venv/bin/python \
+  --resident-neural --resident-tesseract --ocr-python /opt/msxp/ocr/.venv/bin/python \
   --stop-after-seconds 600 --exit-after-capture --check
 # Read-only reports; then deliberate deletion ONLY in this drill copy:
 sudo -u msxp env PYTHONPATH=src .venv/bin/python -m exp_tracker.storage.retention --db "$DB"

@@ -23,6 +23,7 @@ import webbrowser
 from .legacy import CAPTURE_LOG_ROOT
 
 ROOT = Path(__file__).resolve().parents[2]
+VPS_ROOT = Path('/opt/msxp/app')
 WINDOWS = os.name == 'nt'
 BIN = 'Scripts/python.exe' if WINDOWS else 'bin/python'
 
@@ -40,8 +41,9 @@ def environment_root(root):
 
 ENVIRONMENTS = environment_root(ROOT)
 VENV = ENVIRONMENTS / '.venv' / BIN
-OCR = ENVIRONMENTS / 'private/rapidocr/.venv' / BIN
-OCR_PACKAGES = ['rapidocr==3.10.0', 'onnxruntime==1.31.0', 'psutil==7.2.2', 'Pillow==12.3.0']  # As deploy/install-ubuntu.sh.
+OCR = Path('/opt/msxp/ocr/.venv/bin/python') if ENVIRONMENTS == VPS_ROOT else ENVIRONMENTS / 'private/rapidocr/.venv' / BIN
+OCR_SETUP = 'sudo sh deploy/install-ocr-ubuntu.sh' if ENVIRONMENTS == VPS_ROOT else 'msxp install'
+OCR_PACKAGES = ['rapidocr==3.10.0', 'onnxruntime==1.31.0', 'psutil==7.2.2', 'Pillow==12.3.0']  # As deploy/install-ocr-ubuntu.sh.
 SETTINGS = {'MSXP_DATABASE': 'private/msxp/tracker.sqlite3', 'MSXP_PORT': '8765', 'MSXP_ADMIN_PORT': '8766',
             'MSXP_DEMO_PORT': '8890', 'MSXP_DASHBOARD_PORT': '8767', 'MSXP_WORKERS': '2',
             'MSXP_SERVER': '', 'MSXP_SERVER_DIR': '/opt/msxp/app', 'MSXP_SERVER_USER': 'msxp',
@@ -246,7 +248,7 @@ def checks(s):
     db = path(s['MSXP_DATABASE'])
     yield 'Python 3.11 or newer', sys.version_info >= (3, 11), 'install Python 3.11+ from https://www.python.org/downloads/', 'need'
     yield 'Project environment (.venv)', VENV.is_file(), 'msxp install', 'need'
-    yield 'OCR environment (RapidOCR worker runs)', ocr_works(), 'msxp install   (repairs a damaged environment too)', 'need'
+    yield 'OCR environment (RapidOCR worker runs)', ocr_works(), OCR_SETUP, 'need'
     yield 'Tesseract OCR', bool(tesseract()), hint('Tesseract') + '   (or set TESSERACT_CMD)', 'need'
     yield 'FFmpeg', bool(shutil.which('ffmpeg')), hint('FFmpeg') + '   (then open a new terminal)', 'need'
     yield f'Tracker database: {db}', db.is_file(), 'msxp setup   (or point MSXP_DATABASE in .env at yours)', 'next'
@@ -268,6 +270,9 @@ def doctor(s):
 
 
 def install(args, s):
+    if ENVIRONMENTS == VPS_ROOT:
+        print('Use the Ubuntu deployment installer for server setup. For OCR only, run: ' + OCR_SETUP)
+        return 1
     if sys.version_info < (3, 11):
         print('Python 3.11 or newer is required: https://www.python.org/downloads/');return 1
     steps = []
@@ -657,7 +662,7 @@ def main(argv=None):
     if '--db' in command and not Path(command[command.index('--db') + 1]).is_file() or '--db-roster' in command and not (
             Path(command[command.index('--db-roster') + 1]).is_file()):
         print(f'No tracker database at {path(args.db or s["MSXP_DATABASE"])}.\nRun: msxp setup   (or set MSXP_DATABASE in .env)');return 1
-    if name == 'tracker' and not OCR.is_file():print('The OCR environment is missing. Run: msxp install');return 1
+    if name == 'tracker' and not OCR.is_file():print('The OCR environment is missing. Run: ' + OCR_SETUP);return 1
     return run(command, url)
 
 

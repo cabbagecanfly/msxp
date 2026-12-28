@@ -14,6 +14,7 @@ from tests.test_automatic_adoption import legacy, multi  # noqa: F401
 from tests.test_db_streamer_roster import managed, legacy10  # noqa: F401
 
 DEPLOY=Path(__file__).resolve().parents[1]/'deploy'
+SERVER_OCR='/opt/msxp/ocr/.venv/bin/python'
 
 
 def commands():
@@ -29,7 +30,7 @@ def arguments(command,path,*,twitch=''):
     for token in command:
         if token.startswith('${'):args.append(env[token[2:-1]])
         elif token.startswith('$'):args.extend(shlex.split(env[token[1:]]))
-        elif token=='/opt/msxp/app/private/rapidocr/.venv/bin/python':
+        elif token==SERVER_OCR:
             args.append(str(path.parent/'rapidocr/.venv'/('Scripts/python.exe' if os.name=='nt' else 'bin/python')))
         else:args.append(token)
     return args
@@ -58,7 +59,7 @@ def test_service_is_opt_in_bounded_and_retention_free():
     assert start[start.index('--port')+1]=='8765'
     assert start[start.index('--workers')+1]=='6'
     assert start[start.index('--cors-origin')+1]=='${MSXP_FRONTEND_ORIGIN}'  # From /etc/msxp/msxp.env, as msxp-tracker.service.
-    assert start[start.index('--ocr-python')+1]=='/opt/msxp/app/private/rapidocr/.venv/bin/python'
+    assert start[start.index('--ocr-python')+1]==SERVER_OCR
     assert '--retention-24h' not in start
     text=(DEPLOY/'msxp-tracker-roster.conf').read_text()
     assert '\nExecStart=\n' in text and '\nRestart=no\n' in text
@@ -66,6 +67,7 @@ def test_service_is_opt_in_bounded_and_retention_free():
     base=(DEPLOY/'msxp-tracker.service').read_text()
     assert 'KillSignal=SIGINT' in base and 'KillMode=mixed' in base
     assert '--config private/vps/config.json' in base and '--db-roster' not in base
+    assert f'--ocr-python {SERVER_OCR}' in base
     assert 'msxp-tracker-roster.conf' not in (DEPLOY/'install-ubuntu.sh').read_text()
     env=(DEPLOY/'msxp-roster.env.example').read_text()
     assert 'MSXP_CAPTURE_LIMITS=--stop-after-seconds 600 --exit-after-capture' in env
@@ -175,6 +177,17 @@ def test_split_services_are_opt_in_and_restart_independently():
     for line in capture.replace('\\\n','').splitlines():
         if line.startswith(('ExecStart=','ExecStartPre=')) and line.split('=',1)[1]:
             assert '--capture-only' in line and '--runtime-state' in line
+            assert f'--ocr-python {SERVER_OCR}' in line
             assert '--public-only' not in line and '--twitch-status' not in line
     installer=(DEPLOY/'install-ubuntu.sh').read_text()
     assert 'msxp-api.service' not in installer and 'msxp-tracker-capture-only.conf' not in installer
+
+
+def test_root_installer_checks_checkout_and_delegates_ocr_setup():
+    installer = (DEPLOY / 'install-ubuntu.sh').read_text()
+    assert installer.index('sh "$OCR_INSTALL" --check-checkout') < installer.index('.venv/bin/python -I -m pip')
+    assert 'sh "$OCR_INSTALL"\n' in installer
+    assert 'private/rapidocr' not in installer
+    provisioner = (DEPLOY / 'install-ocr-ubuntu.sh').read_text()
+    assert "OCR_ROOT = Path('/opt/msxp/ocr')" in provisioner
+    assert 'private/rapidocr' not in provisioner
