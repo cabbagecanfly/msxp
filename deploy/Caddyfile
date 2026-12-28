@@ -6,6 +6,8 @@
 # response including errors, so it is not repeated here.
 # install-ubuntu.sh replaces API_HOSTNAME; validate with: caddy validate --config /etc/caddy/Caddyfile
 {
+	# Only root and Caddy can open this folder; the default, port 2019, lets any local account rewrite this configuration.
+	admin unix//var/lib/caddy/admin.sock
 	servers {
 		timeouts {
 			read_header 10s

@@ -21,7 +21,7 @@ PYTHONPATH=src "$PY" -m exp_tracker.api.server --db "$tmp/demo.sqlite3" --port 1
 tracker=$!
 # The production Caddyfile, served over plain HTTP on a spare port without the admin API.
 sed -e 's#^API_HOSTNAME {#http://127.0.0.1:18080 {#' -e 's#127\.0\.0\.1:8765#127.0.0.1:18765#' \
-    -e '0,/^{$/s//{\n\tadmin off/' deploy/Caddyfile >"$tmp/Caddyfile"
+    -e 's#^\tadmin .*#\tadmin off#' deploy/Caddyfile >"$tmp/Caddyfile"
 XDG_DATA_HOME=$tmp XDG_CONFIG_HOME=$tmp "$CADDY" run --adapter caddyfile --config "$tmp/Caddyfile" >"$tmp/caddy.log" 2>&1 &
 proxy=$!
 

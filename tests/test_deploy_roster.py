@@ -195,3 +195,9 @@ def test_root_installer_checks_checkout_and_delegates_ocr_setup():
     provisioner = (DEPLOY / 'install-ocr-ubuntu.sh').read_text()
     assert "OCR_ROOT = Path('/opt/msxp/ocr')" in provisioner
     assert 'private/rapidocr' not in provisioner
+
+
+def test_caddy_admin_is_a_socket_in_caddys_private_folder():
+    caddy = (DEPLOY / 'Caddyfile').read_text()
+    assert '\n\tadmin unix//var/lib/caddy/admin.sock\n' in caddy
+    assert "'s#^\\tadmin .*#\\tadmin off#'" in (DEPLOY / 'offline-check.sh').read_text()

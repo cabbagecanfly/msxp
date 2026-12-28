@@ -193,7 +193,7 @@ python -c "import sys,hashlib,sqlite3,pathlib;p=pathlib.Path(sys.argv[1]).resolv
    - `sudo -u msxp .venv/bin/python -m exp_tracker.runtime.coordinator --config private/vps/config.json --check --twitch-status`
      passes.
 6. **Controlled start.** `systemctl start msxp-tracker`, without enabling it yet, then
-   `systemctl reload caddy`. Watch `journalctl -u msxp-tracker -f`.
+   `systemctl restart caddy` ([why not reload](#caddy-administration)). Watch `journalctl -u msxp-tracker -f`.
 7. **Verify after starting.**
    - `curl -s http://127.0.0.1:8765/api/players` lists every channel: warming at first,
      then players.
@@ -262,6 +262,20 @@ other processes (`PrivatePIDs`). Older systemd ignores that last setting; the AP
 `WARNING: API process isolation is OFF`. If a container host does not allow new process namespaces,
 the service fails to start; remove `PrivatePIDs=yes` there. The API can still write to `private/`,
 because SQLite needs to create its WAL files there.
+
+### Caddy administration
+
+The Caddyfile moves Caddy's admin API from port 2019, open to every local account, to a socket in
+`/var/lib/caddy`, which only Caddy and root can open. `systemctl reload caddy` keeps working after the first switch.
+
+A running Caddy still listens on port 2019 at that first switch, so a plain reload fails and leaves the
+old configuration serving. Either run `systemctl restart caddy`, or switch without interruption:
+
+```sh
+sudo caddy reload --config /etc/caddy/Caddyfile --force --address 127.0.0.1:2019
+```
+
+To go back, remove the `admin` line and reload with `--address unix//var/lib/caddy/admin.sock`.
 
 ## Backups and restore
 
