@@ -43,7 +43,7 @@ ENVIRONMENTS = environment_root(ROOT)
 VENV = ENVIRONMENTS / '.venv' / BIN
 OCR = Path('/opt/msxp/ocr/.venv/bin/python') if ENVIRONMENTS == VPS_ROOT else ENVIRONMENTS / 'private/rapidocr/.venv' / BIN
 OCR_SETUP = 'sudo sh deploy/install-ocr-ubuntu.sh' if ENVIRONMENTS == VPS_ROOT else 'msxp install'
-OCR_PACKAGES = ['rapidocr==3.10.0', 'onnxruntime==1.31.0', 'psutil==7.2.2', 'Pillow==12.3.0']  # As deploy/install-ocr-ubuntu.sh.
+OCR_PACKAGES = ['rapidocr==3.10.0', 'onnxruntime==1.31.0', 'psutil==7.2.2', 'Pillow==13.0.0']  # As deploy/install-ocr-ubuntu.sh.
 SETTINGS = {'MSXP_DATABASE': 'private/msxp/tracker.sqlite3', 'MSXP_PORT': '8765', 'MSXP_ADMIN_PORT': '8766',
             'MSXP_DEMO_PORT': '8890', 'MSXP_DASHBOARD_PORT': '8767', 'MSXP_WORKERS': '2',
             'MSXP_SERVER': '', 'MSXP_SERVER_DIR': '/opt/msxp/app', 'MSXP_SERVER_USER': 'msxp',
@@ -278,7 +278,8 @@ def install(args, s):
     steps = []
     if not VENV.is_file():steps.append([sys.executable, '-m', 'venv', VENV.parents[1]])
     # ensurepip first: a damaged environment can lose pip itself; reinstalling then restores missing dependencies.
-    pip, ensure = ['-m', 'pip', 'install', '--disable-pip-version-check'], ['-m', 'ensurepip', '--upgrade']
+    pip = ['-m', 'pip', 'install', '--disable-pip-version-check', '--constraint', str(ROOT / 'deploy/constraints.txt')]
+    ensure = ['-m', 'ensurepip', '--upgrade']
     steps += [[VENV, *ensure], [VENV, *pip, '--upgrade', 'pip'], [VENV, *pip, '-e', '.[capture,dev]']]
     if not args.no_ocr:
         if not OCR.is_file():steps.append([sys.executable, '-m', 'venv', OCR.parents[1]])

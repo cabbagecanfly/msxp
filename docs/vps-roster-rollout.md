@@ -176,7 +176,7 @@ not reinstall or upgrade packages during rollout. Use Bash for the Ubuntu blocks
 cd /opt/msxp/app
 .venv/bin/python -m pip check
 sudo -u msxp /opt/msxp/ocr/.venv/bin/python -m pip check
-sudo -u msxp /opt/msxp/ocr/.venv/bin/python -c 'from importlib.metadata import version; expected={"rapidocr":"3.10.0","onnxruntime":"1.31.0","psutil":"7.2.2","Pillow":"12.3.0"}; actual={p:version(p) for p in expected}; print(actual); assert actual==expected'
+sudo -u msxp /opt/msxp/ocr/.venv/bin/python -c 'from importlib.metadata import version; expected={"rapidocr":"3.10.0","onnxruntime":"1.31.0","psutil":"7.2.2","Pillow":"13.0.0"}; actual={p:version(p) for p in expected}; print(actual); assert actual==expected'
 command -v ffmpeg streamlink tesseract
 tesseract --version
 REHEARSAL=/opt/msxp/app/private/rollout-rehearsal/tracker.sqlite3 # Choose the new copy.

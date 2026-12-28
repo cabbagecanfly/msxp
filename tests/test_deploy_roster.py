@@ -211,3 +211,17 @@ def test_services_cap_memory_and_protect_backups():
     assert 'OOMPolicy=continue' in tracker  # Losing one OCR or video process must not stop capture.
     assert '-/opt/msxp/app/private/backups' in next(l for l in api.splitlines() if l.startswith('InaccessiblePaths='))
     assert '-/opt/msxp/app/private/backups' in next(l for l in tracker.splitlines() if l.startswith('ReadOnlyPaths='))
+
+
+def test_every_installer_uses_the_tested_versions():
+    import re
+    from exp_tracker import msxp
+    root=DEPLOY.parent
+    pins=dict(re.findall(r'^([A-Za-z0-9._-]+)==([^; \n]+)',(DEPLOY/'constraints.txt').read_text(),re.M))
+    assert all(p.lower() in {f'{n}=={v}'.lower() for n,v in pins.items()} for p in msxp.OCR_PACKAGES)
+    ocr=(DEPLOY/'install-ocr-ubuntu.sh').read_text()
+    packages=dict(re.findall(r"'([a-z]+)': '([0-9.]+)'",next(l for l in ocr.splitlines() if l.startswith('PACKAGES'))))
+    assert packages=={k:v for k,v in ((n.lower(),v) for n,v in pins.items()) if k in packages}
+    assert "CHECKOUT / 'deploy/constraints.txt'" in ocr
+    assert '--constraint deploy/constraints.txt' in (DEPLOY/'install-ubuntu.sh').read_text()
+    assert 'deploy/constraints.txt' in (root/'src/exp_tracker/msxp.py').read_text()

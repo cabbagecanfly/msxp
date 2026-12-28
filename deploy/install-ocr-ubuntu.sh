@@ -21,7 +21,7 @@ import sys
 
 CHECKOUT = Path('/opt/msxp/app')
 OCR_ROOT = Path('/opt/msxp/ocr')
-PACKAGES = {'rapidocr': '3.10.0', 'onnxruntime': '1.31.0', 'psutil': '7.2.2', 'pillow': '12.3.0'}
+PACKAGES = {'rapidocr': '3.10.0', 'onnxruntime': '1.31.0', 'psutil': '7.2.2', 'pillow': '13.0.0'}
 SYSTEM_PYTHON = Path(sys.executable).resolve(strict=True)
 
 
@@ -64,12 +64,11 @@ def require_tree(root, *, root_group=False):
                     raise ValueError(f'Symlink escapes the trusted install tree: {path}')
 
 
-def check_versions(environment):
+def versions_match(environment):
     site = environment / f'lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages'
     installed = {item.metadata['Name'].lower(): item.version
                  for item in importlib.metadata.distributions(path=[str(site)])}
-    if any(installed.get(name) != version for name, version in PACKAGES.items()):
-        raise ValueError(f'Protected OCR environment does not match the pinned packages: {environment}')
+    return all(installed.get(name) == version for name, version in PACKAGES.items())
 
 
 def main():
@@ -94,13 +93,10 @@ def main():
             require_tree(environment, root_group=True)
         return
 
-    constraints = []
-    if args.constraints:
-        path = args.constraints.absolute()
-        require_directory(path.parent)
-        if not stat.S_ISREG(require_owned(path)):
-            raise ValueError('Expected a real root-owned constraints file')
-        constraints = ['--constraint', str(path)]
+    path = (args.constraints or CHECKOUT / 'deploy/constraints.txt').absolute()
+    require_directory(path.parent, root_group=True)
+    if not stat.S_ISREG(require_owned(path, root_group=True)):
+        raise ValueError('Expected a real root-owned constraints file')
 
     require_directory(OCR_ROOT.parent)
     OCR_ROOT.mkdir(mode=0o755, exist_ok=True)
@@ -108,26 +104,37 @@ def main():
     if has_acl(OCR_ROOT, 'default'):
         raise ValueError(f'Inherited ACLs are not permitted for the protected OCR directory: {OCR_ROOT}')
     environment = OCR_ROOT / '.venv'
-    if environment.exists() or environment.is_symlink():
+    current = environment.exists() or environment.is_symlink()
+    if current:
         require_tree(environment)
-        check_versions(environment)
-        print(f'Protected OCR environment already installed: {environment}')
-        return
+        if versions_match(environment):
+            print(f'Protected OCR environment already installed: {environment}')
+            return
 
+    # Build beside the current environment: capture keeps using that one until the switch below.
+    live, environment, previous = environment, OCR_ROOT / '.venv.new', OCR_ROOT / '.venv.previous'
+    if current and (previous.exists() or previous.is_symlink()):
+        raise ValueError(f'Remove or rename the older rollback copy first: {previous}')
     environment.mkdir(mode=0o755)
     try:
         subprocess.run([sys.executable, '-I', '-m', 'venv', str(environment)], check=True, cwd='/')
         python = str(environment / 'bin/python')
         subprocess.run([python, '-I', '-m', 'pip', '--isolated', 'install', '--only-binary=:all:',
-                        '--index-url', 'https://pypi.org/simple', *constraints,
+                        '--index-url', 'https://pypi.org/simple', '--constraint', str(path),
                         *(f'{name}=={version}' for name, version in PACKAGES.items())], check=True, cwd='/')
         require_tree(environment)
-        check_versions(environment)
+        if not versions_match(environment):
+            raise ValueError(f'Protected OCR environment does not match the pinned packages: {environment}')
         subprocess.run([python, '-I', '-m', 'pip', '--isolated', 'check'], check=True, cwd='/')
     except Exception:
         shutil.rmtree(environment)
         raise
-    print(f'Installed protected OCR environment: {environment}')
+    if current:
+        live.rename(previous)
+    environment.rename(live)
+    print(f'Installed protected OCR environment: {live}')
+    if current:
+        print(f'Restart msxp-tracker to use it. The old one is kept for rollback: {previous}')
 
 
 try:

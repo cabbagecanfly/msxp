@@ -39,7 +39,7 @@ runuser -u msxp -- sh -c 'test -e private/vps/config.json || install -m 0640 dep
 
 [ -e .venv ] || /usr/bin/python3 -I -m venv .venv
 .venv/bin/python -I -m pip install --upgrade pip
-.venv/bin/python -I -m pip install -e '.[capture,dev]'
+.venv/bin/python -I -m pip install --constraint deploy/constraints.txt -e '.[capture,dev]'
 
 sh "$OCR_INSTALL"
 
