@@ -61,6 +61,8 @@ The archived investigations below record the workload and revision behind each m
 - [Reviewed I/l character names](reviewed-character-names.md): per-streamer identity exceptions and search aliases
 
 - [Layout-first HUD recognition](layout-first-hud.md) · [Merged HP/MP labels in 720p HUDs](720p-hud-label-recovery.md)
+- Percentages without an EXP number, settled from the pixels: [6 read as 8](720p-hud-label-recovery.md#a-blurred-6-read-as-8-on-ordinary-huds-2026-12-27) ·
+  [opening bracket read as 1](720p-hud-label-recovery.md#an-opening-bracket-read-as-1-2026-12-27)
 - [Capture performance](capture-performance.md) · [Staggered capture and resident Tesseract](performance-integration.md)
 - [Character-name OCR](character-name-ocr.md) · [Level badge digits](badge-digits.md)
 

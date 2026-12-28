@@ -1,5 +1,8 @@
 # Leading `1` in percentage-only fields
 
+Text alone cannot settle `15.02%1`: it can be `[15.02%]` or `[5.02%]`. Since 2026-12-27 the pixels decide that one; see
+[an opening bracket read as 1](720p-hud-label-recovery.md#an-opening-bracket-read-as-1-2026-12-27).
+
 ## Current behavior: no prior clean readings required
 
 `bounded_exp_v13` treats a whole `1DD.DD%1`, `1DD.DD%]` or `1DD.DD%I` field as
