@@ -87,9 +87,18 @@ OCR environment. The OCR worker runs as `msxp` with read and execute access to t
 ### Update OCR on an existing VPS
 
 From the reviewed, root-owned checkout, run `sudo sh deploy/install-ocr-ubuntu.sh` to provision
-OCR without reinstalling the base unit or Caddy. For a deployment that needs exact transitive
-version parity, pass `--constraints` with a reviewed, root-owned constraints file. This applies
-when creating the environment. The provisioner reuses an existing trusted installation.
+OCR without reinstalling the base unit or Caddy. It reuses an existing trusted installation whose
+main packages match. When they do not, it builds the new environment beside the old one, switches to it
+and keeps the old one as `/opt/msxp/ocr/.venv.previous`; capture uses the new one after its next restart.
+To go back, swap the two folder names and restart `msxp-tracker`. Remove the rollback copy before the next upgrade.
+
+Versions come from [`deploy/constraints.txt`](../deploy/constraints.txt), the exact set the tests ran with, for this
+installer, `install-ubuntu.sh` and `msxp install`. Pass `--constraints` to use another root-owned file.
+To update the main environment on an existing server, stop `msxp-tracker` and `msxp-api` and run, as root in the checkout:
+
+```sh
+.venv/bin/python -I -m pip install --constraint deploy/constraints.txt -e '.[capture,dev]'
+```
 
 Before switching, run the actual worker on a known crop as `msxp`. Existing roster or capture-only
 overrides must point both `ExecStartPre` and `ExecStart` to `/opt/msxp/ocr/.venv/bin/python`. Review
@@ -255,13 +264,51 @@ With the warning, capture works as before but without this protection. It needs 
 a `setpriv` with Landlock options (Ubuntu 26.04 has them, 24.04 does not) and FFmpeg installed under `/usr`.
 Windows and macOS always log the warning.
 
+### Streamlink confinement
+
+Playback processes confine themselves with Landlock too: they can read programs, libraries, certificates and
+network settings, and write nothing. They get only the playback token, no other Twitch credential, and on
+Linux 6.12 or newer they cannot signal other processes. This needs no `setpriv`, so it also works on Ubuntu 24.04.
+Streamlink must hold the playback token to use it, and can still use the network. The tracker logs one of:
+
+```
+Streamlink confinement: on (Landlock).
+WARNING: Streamlink confinement is OFF: <reason>. ...
+```
+
+### Resource limits
+
+| Service | Memory | Threads and processes |
+| --- | --- | --- |
+| `msxp-tracker` | 70% of RAM | 512 |
+| `msxp-api` | 55% | 512 |
+| `msxp-retention` | 30% | systemd's default |
+
+They stop one runaway service from taking down the whole server, and sit above the highest use seen in 60 days
+on an 8 GB server. A service at its memory limit first gives up file cache and uses swap. If that is not enough, Linux
+kills one of its processes: the tracker keeps running without that worker, the API restarts. There is no CPU
+limit, because it would slow captures at busy times. To change one: `sudo systemctl edit msxp-api`.
+
+### Rate limit
+
+The API allows each visitor address a burst of 120 requests, then 10 a second, and answers `429` with `Retry-After`
+beyond that. A player page or overlay makes one request every 2 seconds, so about 20 fit behind one address.
+An IPv6 `/64` counts as one address. Requests made on the server itself are not limited.
+
+The address comes from the `X-Forwarded-For` header that Caddy sets, replacing anything the visitor sent. If you put
+another proxy or CDN in front of Caddy, set Caddy's `trusted_proxies`; otherwise all visitors share one allowance.
+
 ### API service
 
-`msxp-api.service` drops the playback token, hides `/etc/msxp` and, with systemd 257 or newer, hides
+`msxp-api.service` drops the playback token, hides `/etc/msxp` and the backup folders and, with systemd 257 or newer, hides
 other processes (`PrivatePIDs`). Older systemd ignores that last setting; the API's journal then says
 `WARNING: API process isolation is OFF`. If a container host does not allow new process namespaces,
 the service fails to start; remove `PrivatePIDs=yes` there. The API can still write to `private/`,
 because SQLite needs to create its WAL files there.
+
+A separate Linux account for the API was tested and rejected (December 2026). If the API opens the database first, SQLite
+creates the WAL files under the API's account, the tracker cannot write to them and stops saving readings. With a read-only folder,
+the API fails whenever the tracker is stopped.
 
 ### Caddy administration
 
