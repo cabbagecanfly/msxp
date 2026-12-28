@@ -90,31 +90,8 @@ msxp can automatically detect Twitch username changes using saved account IDs.
 
 *Overlay settings, preview and URL for an OBS Browser Source.*
 
-Twitch overlays default to rounded corners; choose **Corners → Square** for a square
-outer frame. Selecting **Title → None** and **Show → Neither** halves the empty
-header and reduces the suggested OBS height by 14px. The preview and copied URL
-include these options; the local tracker keeps its own overlay settings.
-The Twitch builder's **Last updated → Hide** removes the footer and another 21px
-from the suggested height; it defaults to Show and does not change `/local`.
-The **Level → Show/Hide** control is available for both General and EXP bar layouts
-in the Twitch and local overlay builders.
-Both builders offer **Number animation → On/Off** (default On). Off updates numbers
-and EXP bars instantly; the preview and overlay URL include the choice. The page's
-scenery switch also turns off page animations and supplies the builder's initial
-animation choice; an explicit overlay choice stays independent.
-On mobile, the same scenery icon is available beside Close in About.
-Local page and overlay number tweens run at up to 60 FPS; Twitch views keep 30 FPS.
-**General**, **EXP bar**, and **EXP rates** can show one to four stats using each slot's **Hide/Show** button;
-hidden slots keep their metric settings, and the suggested width follows the
-visible count. Narrow overlays hide names when they would crowd a title.
-The one-stat local overlay omits the `/local` badge, and names use an ellipsis when
-there is no title and the text is too long.
-With one visible stat, General and EXP bar always hide the level badge, even if
-the URL requests it. Adding another stat restores the chosen level preference.
-EXP-bar text scales down when needed to fit the available space.
-With two stats, the EXP bar omits the `EXP` caption and keeps the percentage at its
-normal size. If the full number would need text smaller than 11px, only the
-percentage is shown instead.
+Choose a layout, up to four stats, colours and corners. The preview updates as you go, and **Copy URL** includes your choices.
+[All overlay options](docs/overlay-builder.md).
 
 ## Commands
 

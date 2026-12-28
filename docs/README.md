@@ -50,6 +50,7 @@ The archived investigations below record the workload and revision behind each m
 - [Multi-character profiles and History](multi-character-profiles.md)
 - [Twitch username changes and profile merges](streamer-username-changes.md)
 - [Personal tracker in the browser (`/local`)](local-tracker.md): share your game window, no install
+- [Overlay builder options](overlay-builder.md): layouts, stats, sizes and animation for OBS
 - [Current demo](../README.md#quick-start) · [Real-data preview](product-preview.md)
 - [Player List design: Streamers vs Characters, live-first order, paging](player-list-design.md)
 - [Validated-level repair](level-floor-repair.md)
