@@ -45,8 +45,10 @@ ID for that streamer; existing case-variant duplicates and their histories are n
 - The profile title opens the last player list directly, restoring its mode, sorting,
   search, presence and job filters saved for this browser tab. Browser Back/Forward
   keeps the settings of each history entry. Direct homepage visits and the homepage's
-  own title start a fresh list with default settings. In all cases the rows this tab last
-  showed appear at once, with their ages moved on, until the next successful poll.
+  own title start a fresh list with default settings. In all cases the rows this browser last
+  showed appear at once, with their ages moved on, until the next successful poll. Each list's
+  rows are kept in `localStorage`: Chrome on Android empties `sessionStorage` when it restarts,
+  which Android can cause while the app is in the background.
 
 ### Placeholder
 

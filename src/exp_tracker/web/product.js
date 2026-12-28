@@ -1403,8 +1403,15 @@ async function poll() {
       if(body.since!==data.players_revision || order.some(c=>!fresh.has(c) && !held.has(c))){data.players_revision=null;throw new Error();}
       body.players=order.map(c=>fresh.get(c) ?? aged(held.get(c),elapsed));
     }
-    data=body;receivedAt=requested;failed=false;
-    const swap=view==='board' && shownMode!==requestedMode;shownMode=requestedMode;
+    const swap=view==='board' && shownMode!==requestedMode;
+    if(swap)keepRows();
+    // A restarted server answers before it has loaded every channel: the rows this page holds stand in for the rest.
+    else if(view==='board' && body.warming?.length && data){
+      const list=requestedMode==='characters'?'characters':'players',sent=new Set(body[list].map(r=>r.channel));
+      const late=(data[list] ?? []).filter(r=>body.warming.includes(r.channel) && !sent.has(r.channel));
+      body[list]=[...body[list],...aged(late,(requested-receivedAt)/1000)];
+    }
+    data=body;receivedAt=requested;failed=false;shownMode=requestedMode;
     if(view==='player' && Array.isArray(data.roster))roster=data.roster;
     if(view==='player' && data.tracked_history){rollingData=data.tracked_history;rollingReceived=performance.now();rollingFailed=false;}
     if(selecting())deferredRender=true;else if(swap)crossFade(render);else fadeSwitch(render);
@@ -1487,6 +1494,13 @@ function filterRoster() {
   const text=el('roster-search').value.trim().toLowerCase();
   for(const item of el('roster-list').children)item.hidden=!!text && !item.dataset.name.includes(text);
 }
+// The last rows of each list, for its next load to draw at once. localStorage, because Chrome on Android empties
+// sessionStorage whenever it restarts, which the system makes it do in the background, and then reopens the same page.
+let keptRows=null;
+function keepRows() {
+  if(!data || data===keptRows)return;
+  try {localStorage.setItem(`player-list-rows:${shownMode}`,JSON.stringify({data,at:Date.now()-(performance.now()-receivedAt)}));keptRows=data;} catch {}
+}
 function savedBoardSettings() {
   try {return JSON.parse(sessionStorage.getItem('player-list'));} catch {return null;}
 }
@@ -1522,7 +1536,8 @@ async function pollRolling(force=false) {
   } catch { rollingFailed=true; }
   finally { clearTimeout(timeout);rollingController=null;if(selecting())deferredRender=true;else {renderPlayer();drawHistory();}rollingTimer=setTimeout(()=>pollRolling(true),30000); }
 }
-document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)poll();});
+// Leaving the app saves the list too: the system may close it without a pagehide.
+document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)poll();else if(view==='board')keepRows();});
 globalThis.addEventListener?.('pageshow',poll);
 if(view==='board')globalThis.addEventListener?.('resize',renderBoard);
 if(view==='board') {
@@ -1543,11 +1558,12 @@ if(view==='board') {
     if(Number.isInteger(saved.pageLimit) && saved.pageLimit>PAGE)pageLimit=Math.min(saved.pageLimit,PAGE*40);
     if(Array.isArray(saved.jobFilter))jobFilter=[...new Set(saved.jobFilter.filter(p=>p && JOB_FILTERS.has(p)))];
   }
-  // Every load in this tab draws the rows the list last showed (ages moved on) instead of an empty list until a poll
-  // succeeds, which on a phone can take several seconds. Only the filters above depend on how the visitor got here.
-  const held=(()=>{try {return JSON.parse(sessionStorage.getItem('player-list-rows'));} catch {return null;}})(),away=Date.now()-held?.at;
-  if(held?.mode===boardMode && held.data && away>=0){
-    data=held.data;receivedAt=performance.now()-away;
+  // Every load draws the rows the list last showed (ages moved on) instead of an empty list until a poll succeeds,
+  // which on a phone can take several seconds. Only the filters above depend on how the visitor got here.
+  const held=(()=>{try {return JSON.parse(localStorage.getItem(`player-list-rows:${boardMode}`));} catch {return null;}})();
+  if(held?.data){
+    const away=Math.max(0,Date.now()-held.at) || 0;  // The clock may have been set back since.
+    data=keptRows=held.data;receivedAt=performance.now()-away;
     queueMicrotask(()=>{renderBoard();delete document.body.dataset.loading;});  // Once the rest of this script has run.
   }
   buildJobFilter();showJobFilter();
@@ -1571,7 +1587,7 @@ if(view==='board') {
     const board={mode:boardMode,sort,characterSort,presence,windowMinutes,search:el('character-filter').value,jobFilter,pageLimit,onlineFirst};
     try {history.replaceState({...history.state,board},'');} catch {}
     try {sessionStorage.setItem('player-list',JSON.stringify(board));} catch {}
-    try {if(data)sessionStorage.setItem('player-list-rows',JSON.stringify({mode:shownMode,data,at:Date.now()-(performance.now()-receivedAt)}));} catch {}
+    keepRows();
   });
   document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>selectBoard(button.dataset.mode)));
   el('character-filter').addEventListener('input',renderBoard);

@@ -13,7 +13,7 @@ class Element {
   insertAdjacentHTML(position,html){(this.insertions??=[]).push({position,html});}
   getBoundingClientRect(){return this.bounds??{left:100,top:200,bottom:220,width:100,height:20};}
 }
-function page(view='overlay',fetcher=()=>new Promise(()=>{}),search='',api=null,random=Math.random,decodeImage=()=>Promise.resolve(),storage=new Map(),clock=Date,historyState=null,navigationType=historyState?'back_forward':'navigate'){
+function page(view='overlay',fetcher=()=>new Promise(()=>{}),search='',api=null,random=Math.random,decodeImage=()=>Promise.resolve(),storage=new Map(),clock=Date,historyState=null,navigationType=historyState?'back_forward':'navigate',session=storage){
   const elements={},timers=[],events={},visits=[],images=[],sky=new Element('div'),snowHeaders=[new Element('header')];
   snowHeaders[0].parentElement=new Element('section');
   const buttons=[5,10,15,30,60].map(minutes=>{const button=new Element();button.dataset.window=String(minutes);return button;});
@@ -31,7 +31,7 @@ function page(view='overlay',fetcher=()=>new Promise(()=>{}),search='',api=null,
   const context=vm.createContext({Intl,queueMicrotask,Date:clock,BigInt,AbortController,URL,URLSearchParams,ResizeObserver:class {observe(){}},Math:Object.assign(Object.create(Math),{random}),performance:{now:()=>0,getEntriesByType:()=>[{type:navigationType}]},
     location:{pathname,search,href:'http://127.0.0.1:8765'+pathname+search,origin:'http://127.0.0.1:8765'},innerWidth:390,innerHeight:700,
     history:{state:historyState,length:1,go:steps=>visits.push(['go',steps]),pushState:(s,t,u)=>{context.history.state=s;context.history.length++;visits.push(['push',String(u)]);},replaceState:(s,t,u)=>{context.history.state=s;visits.push(['replace',String(u)]);}},
-    sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
+    sessionStorage:{getItem:key=>session.get(key),setItem:(key,value)=>session.set(key,value)},
     localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
     navigator:{},addEventListener:(name,fn)=>{events[name]=fn;},document:{documentElement:{dataset:api==null?{}:{api}},body:Object.assign(new Element('body'),{dataset:view==='overlay'?{view}:{view,loading:''}}),hidden:false,addEventListener:(name,fn)=>{events[name]=fn;},getElementById:id=>elements[id]??=new Element(),
       querySelector:selector=>selector==='.sky'?sky:null,
@@ -1829,16 +1829,40 @@ test('the list draws its last rows on every return, even after a failed poll, a 
   await settle();assert.equal(list.elements.entries.children.length,1);
   online=false;await list.run('poll()');assert.equal(list.elements.connection.textContent,'Reconnecting');
   list.events.pagehide();
-  const saved=JSON.parse(storage.get('player-list-rows'));
+  const key='player-list-rows:streamers',saved=JSON.parse(storage.get(key));
   for(const [query,minutes] of [['?restore=list',0],['?restore=list',11],['',0],['',600]]) {
-    storage.set('player-list-rows',JSON.stringify({...saved,at:saved.at-minutes*60000}));
-    const back=page('board',offline,query,null,Math.random,undefined,storage);await settle();
+    storage.set(key,JSON.stringify({...saved,at:saved.at-minutes*60000}));
+    // An empty sessionStorage each time, as after Android restarted Chrome in the background.
+    const back=page('board',offline,query,null,Math.random,undefined,storage,Date,null,'back_forward',new Map());await settle();
     assert.equal(back.elements.entries.children.length,1,`${query} after ${minutes} min`);
     assert.equal(back.timers.at(-1),4000);
   }
   // Rows of the other list are not shown, and an empty list asks again sooner.
   const other=page('board',offline,'?mode=characters',null,Math.random,undefined,storage);await settle();
   assert.equal(other.elements.entries.children.length,0);assert.equal(other.timers.at(-1),1000);
+});
+
+test('rows of channels a restarted server is still loading stay on the list',async()=>{
+  const rows=['alpha','beta','gamma'].map(channel=>({...player(),channel}));
+  let reply={players:rows,players_revision:'a'.repeat(16)};
+  const list=page('board',async()=>({ok:true,json:async()=>structuredClone(reply)})),channels=()=>list.run('data.players.map(p=>p.channel).sort().join()');
+  await new Promise(setImmediate);assert.equal(channels(),'alpha,beta,gamma');
+  reply={players:[],warming:['alpha','beta'],players_revision:'b'.repeat(16)};await list.run('poll()');
+  assert.equal(channels(),'alpha,beta');  // gamma is no longer tracked.
+  reply={players:[rows[0]],warming:['beta'],players_revision:'c'.repeat(16)};await list.run('poll()');
+  assert.equal(channels(),'alpha,beta');
+  reply={players:rows.slice(0,2),players_revision:'d'.repeat(16)};await list.run('poll()');
+  assert.equal(channels(),'alpha,beta');assert.equal(list.elements.entries.children.length,2);
+});
+
+test('each list is saved when the app is left and when the other one opens',async()=>{
+  const settle=()=>new Promise(setImmediate),storage=new Map(),keys=()=>[...storage.keys()].filter(k=>k.startsWith('player-list-rows'));
+  const list=page('board',async()=>({ok:true,json:async()=>({players:[player()],characters:[]})}),'',null,Math.random,undefined,storage);
+  await settle();assert.deepEqual(keys(),[]);
+  list.run("selectBoard('characters')");await settle();
+  assert.deepEqual(keys(),['player-list-rows:streamers']);
+  list.context.document.hidden=true;list.run("keepRows()");  // What hiding the page calls; the test page keeps one listener per event.
+  assert.deepEqual(keys(),['player-list-rows:streamers','player-list-rows:characters']);
 });
 
 test('unavailable or malformed saved list settings keep the homepage link usable',()=>{
