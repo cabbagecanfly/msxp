@@ -145,7 +145,7 @@ def test_drain_does_not_acknowledge_an_in_flight_capture_or_keep_expired_hold(tm
         assert len(lanes) == 1 and streamer_roster.entry(store, 'streamer_a') == original
 
 
-def test_live_lookup_by_id_pauses_old_login_on_rename_or_unknown():
+def test_live_lookup_by_id_pauses_only_a_renamed_login_during_an_outage():
     class Auth:
         def get(self):return 'client','token'
 
@@ -158,16 +158,19 @@ def test_live_lookup_by_id_pauses_old_login_on_rename_or_unknown():
     clock = [0]
     cache = StreamAvailability(enabled=True, auth=Auth(), fetch=fetch, clock=lambda: clock[0])
     now = datetime.now(timezone.utc)
-    binding = {'streamer_a':'123'}
-    status = cache.snapshot(['streamer_a','streamer_b'], now=now, account_ids=binding)
-    assert calls[0][1] == {'user_id':['123'],'first':100}
+    binding = {'streamer_a':'123','streamer_c':'456'}
+    status = cache.snapshot(['streamer_a','streamer_b','streamer_c'], now=now, account_ids=binding)
+    assert calls[0][1] == {'user_id':['123','456'],'first':100}
     assert calls[1][1] == {'user_login':['streamer_b'],'first':100}
     assert status['streamer_a']['current_login'] == 'streamer_x'
     assert capture_paused(status['streamer_a'], now=now)
     assert not capture_paused(status['streamer_b'], now=now)
     clock[0] = 150
-    status = cache.snapshot(['streamer_a'], now=now+timedelta(seconds=150), account_ids=binding)
+    status = cache.snapshot(['streamer_a','streamer_c'], now=now+timedelta(seconds=150), account_ids=binding)
     assert capture_paused(status['streamer_a'], now=now+timedelta(seconds=150))
+    assert not capture_paused(status['streamer_c'], now=now+timedelta(seconds=150))
+    unknown = StreamAvailability(enabled=True, auth=Auth(), fetch=fetch).snapshot(['streamer_c'], now=now, account_ids=binding)
+    assert not capture_paused(unknown['streamer_c'], now=now)
 
 
 def test_user_lookup_batches_and_backs_off_on_quota_reset():

@@ -66,9 +66,8 @@ def capture_paused(status, *, now, any_category=False):
     if status.get('current_login'):return True
     try:
         if not datetime.fromisoformat(status['checked_at']) <= now < datetime.fromisoformat(status['valid_until']):
-            return bool(status.get('account_bound'))
-    except (KeyError,TypeError,ValueError):return bool(status.get('account_bound'))
-    if status.get('account_bound') and status['status']=='unknown':return True
+            return False
+    except (KeyError,TypeError,ValueError):return False
     return status.get('status')=='offline' or not any_category and outside_maplestory(status)
 
 

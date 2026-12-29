@@ -220,7 +220,6 @@ def category_gate(lanes, availability=None, *, seconds=60, any_category=False, c
     def paused(lane):
         if lane['source'].kind!='twitch':return False
         status=statuses.get(lane['channel'])
-        if lane.get('twitch_account_bound') and not (status or {}).get('account_bound'):return True
         return capture_paused(status, now=datetime.now(timezone.utc), any_category=any_category)
 
     return paused

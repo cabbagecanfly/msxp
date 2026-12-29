@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import sqlite3
 
 from exp_tracker.storage import streamer_roster as roster
-from exp_tracker.storage.streamer_accounts import bindings, held
+from exp_tracker.storage.streamer_accounts import held
 from exp_tracker.storage.store import utc
 
 
@@ -21,7 +21,6 @@ class Reconciler:
         if now<self.next_poll:return
         self.next_poll=now+1
         desired={row['channel']:row for row in roster.entries(self.store)}
-        accounts=bindings(self.store)
         holds=held(self.store, utc())
         paused={login for login,row in desired.items() if not row['tracking_enabled'] or row['streamer_id'] in holds}
         waiting={login for login,row in desired.items() if roster.waiting_for_character(self.store,row)}
@@ -31,7 +30,6 @@ class Reconciler:
                 LEFT JOIN characters c ON c.id=s.selected_character_id WHERE s.login=?''',(lane['channel'],)).fetchone()
             same_owner=bool(binding and lane.get('character_id',binding[0])==binding[0] and lane.get('character',binding[1])==binding[1])
             if row and policy(row)==lane['roster_policy'] and same_owner and lane['channel'] not in waiting and lane['channel'] not in paused:
-                lane['twitch_account_bound']=row['streamer_id'] in accounts
                 lane['paused']=False  # A pause/resume may coalesce while the old capture drains.
                 continue  # Visibility does not rotate capture.
             lane['paused']=True
@@ -49,7 +47,7 @@ class Reconciler:
             try:
                 roster.validate_policy(self.store,row)  # Recheck ownership risks after in-flight results commit.
                 lane=self.build(row)
-                lane.update(roster_policy=policy(row),roster_revision=row['revision'],twitch_account_bound=row['streamer_id'] in accounts)
+                lane.update(roster_policy=policy(row),roster_revision=row['revision'])
                 self.start(lane)
                 self.lanes.append(lane);current[login]=lane
                 self.failed.pop(login,None)
