@@ -27,13 +27,17 @@ checks only saved IDs and applies confirmed, uncontested changes once. Use
 `msxp server twitch-renames ...` to run any of these on the tracker host.
 
 Start `msxp tracker --twitch-renames report` for a check at startup and every 15
-minutes, or use `--twitch-renames apply` to enable automatic updates. This flag
+minutes, or use `--twitch-renames apply` to enable automatic updates. Before each
+check, `apply` also saves the ID of every unbound profile whose login still resolves
+to an unclaimed account, the same as `--bind-current`; `report` never writes. This flag
 also works on the database-roster coordinator in split capture-only mode. Bound
 channels use ID-based live status in the capture coordinator, which can wake the
 checker early when a stream starts under a different login. Capture on bound
 channels waits for fresh, matching Twitch status. An outage beyond the status
 cache's two-minute freshness window can therefore pause capture on those channels.
-Unbound channels keep login-based polling and stay out of automatic renames.
+Unbound channels keep login-based polling and stay out of automatic renames. A profile
+that was renamed before its ID was saved no longer resolves, so it needs the manual
+rename below, or `--bind` with a verified ID.
 
 The checker uses batches of at most 100 IDs, so a roster of 157 takes two requests
 per full sweep. It yields when the remaining bucket is low or Twitch signals a

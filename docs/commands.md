@@ -81,7 +81,7 @@ separately, `msxp streamer merge` combines the two profiles instead; see [userna
 `msxp twitch-renames` reports saved-ID login changes and shows current login matches for unbound profiles.
 Use `--bind-current` after reviewing the matches or `--bind LOGIN TWITCH_ID` for a verified account.
 `--apply` runs one pass and applies clean renames. `msxp tracker --twitch-renames report` checks in the
-background, and `--twitch-renames apply` opts into automatic updates. [Setup and limits](streamer-username-changes.md#automatic-detection).
+background, and `--twitch-renames apply` opts into automatic updates and saves missing IDs. [Setup and limits](streamer-username-changes.md#automatic-detection).
 
 ## Search and browse logs
 

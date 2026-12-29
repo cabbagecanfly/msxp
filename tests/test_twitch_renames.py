@@ -64,6 +64,25 @@ def test_report_backfill_and_conflicts_are_safe(tmp_path):
     assert not (tmp_path / 'backups').exists()
 
 
+@pytest.mark.parametrize('mode, saved', [('report', {}), ('apply', {'streamer_a': '123'})])
+def test_watch_saves_missing_ids_only_when_applying(tmp_path, monkeypatch, mode, saved):
+    database = streamer_roster.create(tmp_path / 'tracker.sqlite3')
+    with Store(database) as store:
+        for name in ('streamer_a', 'streamer_b'):
+            add(store, name)
+    monkeypatch.setattr(twitch_renames, 'TwitchUsers', lambda: Users([dict(login='streamer_a', id='123')]))
+    stop = Event()
+
+    class OnePass(Event):
+        def wait(self, timeout=None):stop.set()
+
+    worker = twitch_renames.watch(database, mode, stop, OnePass())
+    worker.join(timeout=10)
+    assert not worker.is_alive()
+    with Store(database, read_only=True) as store:
+        assert streamer_accounts.logins(store) == saved
+
+
 def test_verified_rename_uses_the_coordinator_and_preserves_settings(tmp_path):
     database = streamer_roster.create(tmp_path / 'tracker.sqlite3')
     users = Users([dict(login='streamer_x', id='123')])

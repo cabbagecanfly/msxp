@@ -54,7 +54,7 @@ def check(database, users, *, backup_dir=None, include_candidates=True, cancelle
 
 
 def bind(database, users, pairs=None):
-    """Explicitly approve reviewed IDs, including historical logins that no longer resolve."""
+    """Save reviewed IDs, including for logins that no longer resolve; without pairs, every unclaimed current login match."""
     with Store(database, read_only=True) as store, store._transaction():
         roster = profiles(store)
         bindings = streamer_accounts.bindings(store)
@@ -65,6 +65,7 @@ def bind(database, users, pairs=None):
         if any(login not in roster for login, _ in pairs):raise ValueError('bind requires a current MSXP profile login')
         accounts = users.lookup('id', [account for _, account in pairs])
         if any(account not in accounts for _, account in pairs):raise ValueError('Twitch did not resolve one or more supplied account IDs')
+    if not pairs:return dict(bound=[])
     with Store(database, allow_migration=False) as store, store._transaction():
         for login, account in pairs:
             streamer_accounts.bind(store, roster[login], login, account)
@@ -80,6 +81,10 @@ def watch(database, mode, stop, wake):
         while not stop.is_set():
             wake.clear()
             try:
+                if mode == 'apply':
+                    # A profile without a saved ID can never be followed; save it while its login still resolves.
+                    saved = bind(database, users)['bound']
+                    if saved:print('Twitch IDs saved: ' + json.dumps(saved), flush=True)
                 result = check(database, users, backup_dir=backup_dir, include_candidates=False, cancelled=stop.is_set)
             except (AuthError, OSError, ValueError, sqlite3.Error) as error:
                 result = dict(error=str(error))
