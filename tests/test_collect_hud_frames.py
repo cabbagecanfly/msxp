@@ -4,6 +4,7 @@ import hashlib
 import importlib
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -140,7 +141,7 @@ def test_refuses_existing_file_or_directory_without_changing_it(collector, args,
     assert evidence.read_bytes() == b'preserve'
 
 
-def test_resolved_output_cannot_escape_through_symlink(collector, args, tmp_path):
+def test_resolved_output_cannot_escape_through_symlink(collector, args, tmp_path, monkeypatch):
     elsewhere = tmp_path / 'elsewhere'
     elsewhere.mkdir()
     private = tmp_path / 'private'
@@ -150,6 +151,15 @@ def test_resolved_output_cannot_escape_through_symlink(collector, args, tmp_path
         import _winapi
         _winapi.CreateJunction(str(elsewhere), str(link))
     else:link.symlink_to(elsewhere, target_is_directory=True)
+    try:link.resolve()
+    except OSError as error:
+        # Windows Redirection Guard, enforced on some processes, refuses to follow a junction made without admin rights.
+        # The tool must stop there too; its own check then gets the path Windows would otherwise have returned.
+        if getattr(error, 'winerror', None) != 448:raise
+        with pytest.raises(OSError, match='448'):collector.prepare(args)
+        followed = Path(os.readlink(link).removeprefix('\\\\?\\')) / args.output.name
+        resolve = Path.resolve
+        monkeypatch.setattr(Path, 'resolve', lambda path, strict=False: followed if path == args.output else resolve(path, strict))
     with pytest.raises(ValueError, match='Output must'):
         collector.prepare(args)
     assert not list(elsewhere.iterdir())

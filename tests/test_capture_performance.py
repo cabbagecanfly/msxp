@@ -280,7 +280,7 @@ def test_coordinator_flags_reach_each_attempt_and_are_bounded(multi, monkeypatch
 
 def test_ocr_python_keeps_the_supplied_virtualenv_path_instead_of_its_link_target(multi, monkeypatch, tmp_path):
     # A Linux venv's bin/python links to the base interpreter, which lacks the venv's packages.
-    import os
+    import os, shutil
     module = multi[0]
     real, venv = tmp_path/'base-python', tmp_path/'ocr-venv'
     (real/'bin').mkdir(parents=True); (real/'bin/python').touch()
@@ -290,6 +290,15 @@ def test_ocr_python_keeps_the_supplied_virtualenv_path_instead_of_its_link_targe
     else:
         (venv/'bin').mkdir(parents=True); os.symlink(real/'bin/python', venv/'bin/python')
     supplied = venv/'bin/python'
+    try:supplied.resolve()
+    except OSError as error:
+        # Windows Redirection Guard, enforced on some processes, hides everything behind a junction made without admin
+        # rights: a copy stands in for it, and resolving gives the target, as following the junction would.
+        if getattr(error, 'winerror', None) != 448:raise
+        os.rmdir(venv); shutil.copytree(real, venv)  # rmdir removes the junction only.
+        realpath = os.path.realpath
+        monkeypatch.setattr(os.path, 'realpath', lambda path, **options:
+                            str(real/'bin/python') if Path(path).absolute() == supplied else realpath(path, **options))
     assert supplied.resolve() != supplied
     seen = []
     def capture(args, source, requirements, index, **kwargs):
