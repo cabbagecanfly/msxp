@@ -3,6 +3,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 process.env.TZ='America/Toronto';  // The expected local times below, also on GitHub's UTC machines.
+// Dates follow the visitor's language on the site; the expected texts below are US English on every machine.
+const usIntl=Object.assign(Object.create(Intl),{DateTimeFormat:function(locale='en-US',options) {return new Intl.DateTimeFormat(locale,options);}});
 const source=readFileSync(new URL('../src/exp_tracker/web/product.js',import.meta.url),'utf8');
 class Element {
   constructor(tag='div'){this.tag=tag;this.children=[];this.dataset={};this.attributes={};this.style={setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}};this.value='';Object.defineProperty(this,'parentElement',{value:null,writable:true});}
@@ -28,7 +30,7 @@ function page(view='overlay',fetcher=()=>new Promise(()=>{}),search='',api=null,
   const characterSortButtons=['name','level','recent'].map(value=>Object.assign(new Element(),{dataset:{characterSort:value}}));
   const pathname=view==='overlay'?'/live/overlay/alpha':view==='board'?'/':'/stream/alpha';
   const modes=['streamers','characters'].map(mode=>{const button=new Element();button.dataset.mode=mode;return button;});
-  const context=vm.createContext({Intl,queueMicrotask,Date:clock,BigInt,AbortController,URL,URLSearchParams,ResizeObserver:class {observe(){}},Math:Object.assign(Object.create(Math),{random}),performance:{now:()=>0,getEntriesByType:()=>[{type:navigationType}]},
+  const context=vm.createContext({Intl:usIntl,queueMicrotask,Date:clock,BigInt,AbortController,URL,URLSearchParams,ResizeObserver:class {observe(){}},Math:Object.assign(Object.create(Math),{random}),performance:{now:()=>0,getEntriesByType:()=>[{type:navigationType}]},
     location:{pathname,search,href:'http://127.0.0.1:8765'+pathname+search,origin:'http://127.0.0.1:8765'},innerWidth:390,innerHeight:700,
     history:{state:historyState,length:1,go:steps=>visits.push(['go',steps]),pushState:(s,t,u)=>{context.history.state=s;context.history.length++;visits.push(['push',String(u)]);},replaceState:(s,t,u)=>{context.history.state=s;visits.push(['replace',String(u)]);}},
     sessionStorage:{getItem:key=>session.get(key),setItem:(key,value)=>session.set(key,value)},
