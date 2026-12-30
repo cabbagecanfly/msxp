@@ -291,12 +291,25 @@ limit, because it would slow captures at busy times. To change one: `sudo system
 
 ### Rate limit
 
-The API allows each visitor address a burst of 120 requests, then 10 a second, and answers `429` with `Retry-After`
-beyond that. A player page or overlay makes one request every 2 seconds, so about 20 fit behind one address.
+The API allows each visitor address a burst of 240 requests, then 20 a second, and answers `429` with `Retry-After`
+beyond that. A player page or overlay makes one request every 2 seconds, so about 40 fit behind one address.
 An IPv6 `/64` counts as one address. Requests made on the server itself are not limited.
 
 The address comes from the `X-Forwarded-For` header that Caddy sets, replacing anything the visitor sent. If you put
 another proxy or CDN in front of Caddy, set Caddy's `trusted_proxies`; otherwise all visitors share one allowance.
+
+To change it on a server, edit `/etc/msxp.conf` (`sudo nano /etc/msxp.conf`). No restart is needed: the API checks the
+file at most every 5 seconds, when a request arrives, and logs the new numbers.
+
+```
+MSXP_RATE_LIMIT=20
+MSXP_RATE_LIMIT_BURST=240
+```
+
+Without the file, or for a missing line, the defaults above apply; Windows and macOS use the defaults. If a value is
+invalid or the API cannot read the file, it keeps the last good numbers and logs a warning (`msxp logs api`). The file is
+readable by every account, so keep secrets in `/etc/msxp/`, which the running API cannot read. One check took about 2 µs
+on the VPS (December 2026).
 
 ### API service
 

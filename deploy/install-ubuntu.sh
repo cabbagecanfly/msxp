@@ -45,6 +45,7 @@ sh "$OCR_INSTALL"
 
 install -d -o root -g msxp -m 0750 /etc/msxp
 [ -e /etc/msxp/msxp.env ] || install -o root -g msxp -m 0640 deploy/msxp.env.example /etc/msxp/msxp.env
+[ -e /etc/msxp.conf ] || install -o root -g root -m 0644 deploy/msxp.conf.example /etc/msxp.conf
 
 install -m 0644 deploy/msxp-tracker.service deploy/msxp-backup.service deploy/msxp-backup.timer /etc/systemd/system/
 [ -e /etc/caddy/Caddyfile.dist ] || cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.dist

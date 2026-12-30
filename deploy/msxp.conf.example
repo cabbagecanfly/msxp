@@ -1,0 +1,6 @@
+# /etc/msxp.conf (root:root, mode 0644). No secrets here: those belong in /etc/msxp/.
+# The API applies changes within seconds, without a restart. See docs/vps-deployment.md, "Rate limit".
+# Requests per second allowed for each visitor address, after the burst.
+MSXP_RATE_LIMIT=20
+# Requests a visitor may make at once before that rate applies.
+MSXP_RATE_LIMIT_BURST=240

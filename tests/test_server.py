@@ -466,7 +466,23 @@ def test_rate_limit_allows_a_burst_then_a_steady_rate_per_address():
     assert len(limit.buckets)==1  # Refilled buckets are dropped, so many addresses cannot grow memory for good.
 
 
-def test_flooding_visitor_gets_429_with_cors_and_local_requests_are_unlimited(tmp_path):
+def test_rate_limit_file_applies_live_and_mistakes_keep_the_last_good_numbers(tmp_path,capsys):
+    now=[0.];file=tmp_path/'msxp.conf';limit=server.RateLimit(clock=lambda:now[0],file=file)
+    def after(content,seconds=5):
+        if content is None:file.unlink()
+        else:file.write_text(content,encoding='utf-8')
+        now[0]+=seconds;limit.allow('192.0.2.1');return limit.rate,limit.burst
+    limit.allow('192.0.2.1');assert (limit.rate,limit.burst)==(20,240) and not capsys.readouterr().err  # No file is normal.
+    assert after('MSXP_RATE_LIMIT=5\nMSXP_RATE_LIMIT_BURST=3\n',4)==(20,240)  # Not checked again yet.
+    now[0]+=1;assert [limit.allow('192.0.2.2') for _ in range(4)]==[True]*3+[False]
+    for wrong in ('MSXP_RATE_LIMIT=fast','MSXP_RATE_LIMIT=0 # off','MSXP_RATE_LIMIT=nan','MSXP_RATE_LIMIT=','MSXP_RATE_LIMIT_BURST=0.50','MSXP_RATELIMIT=50'):
+        assert after(wrong)==(5,3) and 'stays 5/s, burst 3' in capsys.readouterr().err
+    assert after('# Only the rate\nMSXP_RATE_LIMIT=50\n')==(50,240)
+    assert after(None)==(20,240)
+
+
+def test_flooding_visitor_gets_429_with_cors_and_local_requests_are_unlimited(tmp_path,monkeypatch):
+    monkeypatch.setattr(server,'RATE_LIMIT_FILE',tmp_path/'msxp.conf')
     database=tmp_path/'tracker.sqlite3'
     with Store(database):pass
     site='https://pages.example'
@@ -477,8 +493,8 @@ def test_flooding_visitor_gets_429_with_cors_and_local_requests_are_unlimited(tm
             try:urllib.request.urlopen(request,timeout=5)
             except urllib.error.HTTPError as error:return error.code,dict(error.headers),json.loads(error.read())
         visitor={'X-Forwarded-For':'198.51.100.1, 192.0.2.1','Origin':site}
-        assert [status(**visitor)[0] for _ in range(120)]==[400]*120
+        assert [status(**visitor)[0] for _ in range(240)]==[400]*240
         while (reply:=status(**visitor))[0]!=429:pass
         assert reply[1]['Retry-After']=='1' and reply[1]['Access-Control-Allow-Origin']==site and reply[2]['error']=='rate_limited'
-        assert {status()[0] for _ in range(130)}=={400}
+        assert {status()[0] for _ in range(250)}=={400}
         httpd.shutdown()

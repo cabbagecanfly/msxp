@@ -55,8 +55,8 @@ encoding=$(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' "$BASE/api/playe
 [ "$encoding" = gzip ] && echo 'PASS responses are compressed (gzip)' || { echo "FAIL compression: '$encoding'"; failed=1; }
 
 # Last, because it uses up this address's allowance: a flood is refused even when it claims other addresses.
-limited=$(seq 200 | xargs -P 10 -I N curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 192.0.2.N' "$BASE/api/players/nobody" | grep -c 429 || true)
-[ "$limited" -gt 0 ] && echo "PASS a flood is limited ($limited of 200 refused)" || { echo "FAIL rate limit: $limited of 200 refused"; failed=1; }
+limited=$(seq 400 | xargs -P 10 -I N curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 192.0.2.N' "$BASE/api/players/nobody" | grep -c 429 || true)
+[ "$limited" -gt 0 ] && echo "PASS a flood is limited ($limited of 400 refused)" || { echo "FAIL rate limit: $limited of 400 refused"; failed=1; }
 
 [ "$failed" = 0 ] && echo 'Offline check passed.' || { echo 'Offline check FAILED; logs:'; tail -5 "$tmp/tracker.log" "$tmp/caddy.log"; }
 exit "$failed"

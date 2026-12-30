@@ -14,6 +14,7 @@ import time
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from ..legacy import DIAGNOSTIC_ROUTE_ALIASES
+from ..msxp import read_env
 from ..storage.store import Store
 from ..evidence.diagnostic_log import DiagnosticLog
 from ..history.diagnostics import Diagnostics, operation
@@ -81,13 +82,38 @@ LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 ORIGIN = re.compile(rf"https://{LABEL}(?:\.{LABEL})+(?::[0-9]{{1,5}})?|http://(?:localhost|127\.0\.0\.1)(?::[0-9]{{1,5}})?")
 
 
+# Optional, and not in /etc/msxp: the running API is blocked from that folder, which holds secrets.
+RATE_LIMIT_FILE = Path('/etc/msxp.conf')
+
+
 class RateLimit:
     """Token buckets per visitor address: a burst, then a steady rate. A player page or overlay polls every 2 s, so
-    about 20 fit behind one address; the busiest real visitor made about 80 requests a minute (December 2026)."""
+    about 40 fit behind one address; the busiest real visitor made about 80 requests a minute (December 2026).
+    An edited file applies without a restart: requests check its timestamps, at most every 5 s."""
 
-    def __init__(self, rate=10, burst=120, clock=time.monotonic):
+    def __init__(self, rate=20, burst=240, clock=time.monotonic, file=None):
         self.rate = rate;self.burst = burst;self.clock = clock
+        self.defaults = {'MSXP_RATE_LIMIT': rate, 'MSXP_RATE_LIMIT_BURST': burst}
+        self.file = file;self.stamp = None;self.next_check = float('-inf')
         self.buckets = {};self.limit = 10_000;self.lock = threading.Lock()
+
+    def refresh(self):
+        try:
+            info = self.file.stat();stamp = info.st_mtime_ns, info.st_ctime_ns  # ctime: a permission fix counts too.
+        except OSError:stamp = None
+        if stamp == self.stamp:return
+        self.stamp = stamp
+        try:
+            if stamp:self.file.read_bytes()  # read_env treats an unreadable file as empty.
+            found = read_env(self.file) if stamp else {}
+            if unknown := found.keys() - self.defaults.keys():raise ValueError(f'unknown setting {min(unknown)}')
+            rate, burst = (float(found.get(key, default)) for key, default in self.defaults.items())
+            if not (0 < rate < float('inf') and 1 <= burst < float('inf')):raise ValueError('needs a rate above 0 and a burst of at least 1')
+        except (OSError, ValueError) as error:
+            print(f'WARNING: {self.file} ignored: {error}. Rate limit stays {self.rate:g}/s, burst {self.burst:g}.', file=sys.stderr, flush=True)
+            return
+        self.rate = rate;self.burst = burst
+        print(f'Rate limit: {rate:g}/s, burst {burst:g}', flush=True)
 
     def allow(self, address):
         try:
@@ -96,6 +122,8 @@ class RateLimit:
         except ValueError:pass
         with self.lock:
             now = self.clock()
+            if self.file and now >= self.next_check:
+                self.next_check = now + 5;self.refresh()
             if len(self.buckets) >= self.limit:  # A refilled bucket is the same as none.
                 self.buckets = {k: v for k, v in self.buckets.items() if now - v[1] < self.burst / self.rate}
                 self.limit = max(10_000, 2 * len(self.buckets))
@@ -369,7 +397,7 @@ def create_server(database, *, port=8765, diagnostic_log=None, diagnostic_dashbo
     server.active_run_ids = set()
     server.coordinator_status = {}
     server.directory_cache = {}
-    server.rate_limit = RateLimit()
+    server.rate_limit = RateLimit(file=RATE_LIMIT_FILE)
     server.directory_lock = threading.Lock()
     server.eta_cache={}
     server.checkpoints={}  # Exact resumable causal replay state; see rolling_history.replay().
