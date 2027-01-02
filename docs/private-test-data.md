@@ -136,6 +136,7 @@ All original capture pixels are retained losslessly; generated RGBA/PGM files ca
 | Stream banner over the HP, MP and EXP labels, 3 frames at 720p | `samples/twitch/fixed-misreads/banner-labels/` | In the data repository since `fe4167d7` |
 | Faded 7 on a tiny HUD, 3 frames at 720p | `samples/twitch/fixed-misreads/faded-seven/` | In the data repository since `0b24ddd3` |
 | Tail-less `y` status names, 2 frames at 1080p (2.7 MB) | `samples/twitch/fixed-misreads/untailed-y/` | Private fixture commit `4cb88aba`; restore with `msxp test-data`. Its `name_offsets` re-read each name with the crop moved a pixel or two; recreate with `tools/collect_hud_frames.py` from a name the OCR misreads by margin |
+| Touching `xx` status names, 3 frames at 1080p (4.0 MB) | `samples/twitch/fixed-misreads/touching-xx/` | Waiting for the owner to upload them; then restore with `msxp test-data`. Recreate with `tools/collect_hud_frames.py` from a 1080p stream whose character name contains `xx` |
 | Safari browser replays (139 MB) | `samples/browser-tracker/safari-captures/` | Restore with `msxp test-data`; lossless HUD PNGs, original pickup archives and private labels |
 
 `tools/rebuild_fixture_crops.py --check` regenerates every crop from its saved full frame (or recording fallback) and compares pixels

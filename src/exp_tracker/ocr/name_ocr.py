@@ -70,6 +70,41 @@ def untailed_y(crop, text):
     return text.replace('y', 'v')
 
 
+# "xx" in the status font at 1080p: the two letters touch at the top and bottom of the middle.
+TOUCHING_XX = [int(row.translate(str.maketrans('.#', '01')), 2) for row in (
+    '##....####....##', '##...######...##', '..##.##..##.##..', '..##.##..##.##..', '...####..####...', '...###....###...',
+    '..##.##..##.##..', '..##.##..##.##..', '.##..######..##.', '##....####....##')]
+XX_MISSES = 32  # Of 160 pixels; real pairs missed 22 at most, 84 other 1080p crops 42 or more.
+
+
+def part_touching_xx(crop, text):
+    """(crop with a gap inside each touching "xx", how many), or None. OCR reads such a pair as ")x(" or ")o(".
+    Only a read with a bracket, which no name can contain, is worth the search."""
+    # shortcut: 1080p status text only; draw the pair at other sizes once a smaller HUD needs it.
+    if not isinstance(text, str) or not re.search('[()]', text) or crop.height < 24:
+        return None
+    grey = crop.convert('L').point(lambda p: 255 if p > 125 else 0)
+    rows = [int(''.join('1' if grey.getpixel((x, y)) else '0' for x in range(grey.width)), 2) for y in range(grey.height)]
+    cuts = []  # (misses, middle column), one per pair
+    for x in range(grey.width - 15):
+        shift = grey.width - 16 - x
+        misses = min(sum(((row >> shift & 0xffff) ^ drawn).bit_count() for row, drawn in zip(rows[y:], TOUCHING_XX))
+                     for y in range(grey.height - len(TOUCHING_XX) + 1))
+        if misses > XX_MISSES:
+            continue
+        if cuts and x + 8 - cuts[-1][1] < 8:
+            cuts[-1] = min(cuts[-1], (misses, x + 8))
+        else:
+            cuts.append((misses, x + 8))
+    if not cuts:
+        return None
+    crop = crop.convert('RGB')
+    parted = Image.new('RGB', (crop.width + 2 * len(cuts), crop.height), crop.getpixel((0, min(3, crop.height - 1))))
+    for i, (left, right) in enumerate(zip([0, *(x for _, x in cuts)], [*(x for _, x in cuts), crop.width])):
+        parted.paste(crop.crop((left, 0, right, crop.height)), (left + 2 * i, 0))
+    return parted, len(cuts)
+
+
 def clean_name_crop(crop, *, binary=None):
     """Remove job remnants and separate blurred small glyphs at the original scale.
     binary=None thresholds only small crops; True or False forces the choice."""

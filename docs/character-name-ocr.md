@@ -1081,6 +1081,25 @@ native-size reads with a real `y`, `g` or `q` (9 streamers) were judged tailed, 
 changed nothing outside the live case. Untested: a real `y` whose tail rows alone are covered
 by an overlay would read as `v`.
 
+#### Touching "xx" read as brackets
+
+In the 1080p status font two neighbouring `x` letters touch at the top and bottom, so OCR reads the pair as `)x(`
+or `)o(` (live Streamer_X, 2027-01-02: 31 server reads of one name, 1 usable and misspelled). A new streamer then never
+gets a character, and every good EXP reading stays held under `character_discovery_pending`.
+
+No name can contain a bracket, so only a read with one starts `part_touching_xx()`. It looks for the drawn pair
+(`TOUCHING_XX`) in the crop, puts two background columns where the letters touch, and reads the name again
+(`repair: touching_xx`, original in `first_read`). The new read counts from 0.90, and only with exactly as many `xx` as
+pairs were found: a missed pair came back as another confident name (`xoxCharAxx`, 0.918).
+
+Measured on 10 live frames: 20 crops went from 2 to 19 right, and 118 of 120 shifted crops read right (the other two
+were rejected). Real pairs differ from the drawing by at most 22 of 160 pixels; 84 other 1080p name crops differ by at
+least 42, and none of 119 other crops was read with a bracket. Cost on the developer PC: about 8 ms plus one name read on an affected
+frame. Captures of this streamer went from 2.80 to 1.95 name reads (97 to 85 ms) once the character was known, and
+from 3.00 to 3.85 (87 to 150 ms) before that. Other names pay under 1 microsecond.
+
+Not covered: HUDs smaller than 1080p, `xX`/`Xx`, and a pair misread without any bracket.
+
 ### Misspelled saved names on tiny HUDs
 
 Below `TINY_STEP` (90 px between the HP and MP labels) whole strokes of a name disappear. Streamer_S's stream is

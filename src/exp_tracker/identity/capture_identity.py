@@ -14,7 +14,7 @@ from exp_tracker.identity.jobs import match, min_level, next_level, tier
 from exp_tracker.ocr.models import Reading, TINY_STEP, one_letter_off, same_character_name, saved_spelling, split_w
 from exp_tracker.ocr.name_glyphs import refine, validated
 from exp_tracker.identity.validation import Observation, validate_transition
-from exp_tracker.ocr.name_ocr import clean_name_crop, job_region, name_region, name_text, second_look, untailed_y
+from exp_tracker.ocr.name_ocr import clean_name_crop, job_region, name_region, name_text, part_touching_xx, second_look, untailed_y
 from exp_tracker.identity.reviewed_names import group, resolve
 
 
@@ -280,6 +280,16 @@ class IdentityCapture:
                         second = read_name(second_look(crop)); second_read = parsed(second)
                         if second_read and second_read[0] >= NEURAL_SEED_SCORE and second_read[1] == text[:edge.start()]:
                             evidence.update(first_read=dict(text=text, score=read and read[0]), repair='panel_edge')
+                            response, read = second, second_read
+                    except (OSError, RuntimeError, ValueError, KeyError):
+                        pass  # Optional context must not discard the original name evidence.
+                if parted := part_touching_xx(crop, text):
+                    try:
+                        second = read_name(clean_name_crop(parted[0])); second_read = parsed(second)
+                        # Every pair found must come back as "xx"; a missed one still reads as another name.
+                        if (second_read and second_read[0] >= NEURAL_SEED_SCORE and second_read[1]
+                                and second_read[1].count('xx') == parted[1]):
+                            evidence.update(first_read=dict(text=text, score=read and read[0]), repair='touching_xx')
                             response, read = second, second_read
                     except (OSError, RuntimeError, ValueError, KeyError):
                         pass  # Optional context must not discard the original name evidence.

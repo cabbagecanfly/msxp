@@ -834,6 +834,57 @@ def test_untailed_y_read_confirms_the_v_spelling_without_a_retry(monkeypatch):
     assert value['evidence']['repair'] == 'untailed_y' and value['evidence']['first_read']['text'] == 'Chay'
 
 
+def touching_xx(*columns, top=6, height=26):
+    """A status-name crop with a touching "xx" drawn at each column."""
+    from exp_tracker.ocr.name_ocr import TOUCHING_XX
+    crop = Image.new('RGB', (186, height), (40, 50, 60))
+    for left in columns:
+        for y, row in enumerate(TOUCHING_XX):
+            for x in range(16):
+                if row >> 15 - x & 1:crop.putpixel((left + x, top + y), (230, 230, 230))
+    return crop
+
+
+@pytest.mark.parametrize('crop,text,cuts', [
+    (touching_xx(4, 91), 'xxCharA)x(', [12, 99]),
+    (touching_xx(4, 91, top=5), 'xoCharAxo(', [12, 99]),
+    (touching_xx(91), 'CharA)o(', [99]),
+    (touching_xx(4, 91), 'xxCharAxx', None),  # No bracket: an ordinary read costs nothing.
+    (touching_xx(4, 91), None, None),
+    (touching_xx(4, 91, height=23), 'xxCharA)x(', None),  # Smaller text is drawn differently.
+    (status_name(), 'CharA)x(', None),  # A bracket without the shape.
+])
+def test_touching_xx_is_parted_only_when_a_bracket_was_read(crop, text, cuts):
+    from exp_tracker.ocr.name_ocr import part_touching_xx
+    parted = part_touching_xx(crop, text)
+    assert (parted is None) == (cuts is None)
+    if cuts:
+        image, count = parted
+        assert count == len(cuts) and image.size == (186 + 2 * count, 26)
+        for i, cut in enumerate(cuts):  # Background right where the letters touched.
+            assert all(image.getpixel((cut + 2 * i + x, y)) == (40, 50, 60) for x in (0, 1) for y in range(26))
+
+
+@pytest.mark.parametrize('second,score,name', [
+    ('xxCharAxx', .95, 'xxCharAxx'),
+    ('xoxCharAxx', .95, None),  # Live: a pair still misread came back as another confident name.
+    ('xxCharAxx', .89, None),
+    ('xxCharA)x(', .95, None),
+])
+def test_a_parted_name_counts_only_when_every_pair_reads_as_xx(monkeypatch, second, score, name):
+    identity = importlib.import_module('exp_tracker.identity.capture_identity')
+    monkeypatch.setattr(identity, 'name_region', lambda *_: dict(box=[10, 10, 196, 36]))
+    image = Image.new('RGB', (1920, 1080), (40, 50, 60)); image.paste(touching_xx(4, 91), (10, 10))
+    state = IdentityCapture('channel'); state.job = state.job_seen = 'Cleric'; calls = []
+    def read(crop):
+        calls.append(crop)
+        text, sure = ('xxCharA)x(', .85) if len(calls) == 1 else (second, score)
+        return dict(text=text, raw=dict(txts=[text], scores=[sure]))
+    evidence = state.inspect(dict(current=True, candidate=None, visual_level=None), make_frame(0), image, candidate(),
+                             read, {}, max_age=15, clock=lambda: 101)['evidence']
+    assert len(calls) == 2 and evidence['name'] == name and (evidence.get('repair') == 'touching_xx') is bool(name)
+
+
 @pytest.mark.parametrize('step,read,known,expected', [
     (76, 'JharA', ('IharA', 'Other'), 'IharA'),   # The thin first letter read as another one,
     (76, 'harAB', ('IharAB', 'Other'), 'IharAB'),  # or lost.
