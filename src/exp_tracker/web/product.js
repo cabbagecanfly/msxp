@@ -200,7 +200,8 @@ function lastSeenReading(p) { return p.last_seen?.reading ?? p.last_seen?.full_e
 function shownReading(r,level) {
   if(r?.level?.value!=null && level?.value!=null && level.value>r.level.value && Date.parse(level.timestamp)>Date.parse(r.timestamp))
     return {...r,exp:'0',percentage:'0.00',bp:0,estimated_exp:null,estimated_percentage:false,exp_validity:null,evidence:'level_start'};
-  if(!r || r.exp!=null || r.estimated_exp || r.level?.status==='conflict')return r;
+  if(!r || r.exp!=null || r.estimated_exp)return r;
+  // One misread badge (93 read as 33) leaves the reading without a level: use the level the page already shows.
   const known=r.level?.value ?? level?.value,need=levelNeeds?.[known],bp=r.bp ?? (r.percentage!=null?Number(r.percentage)*100:null);
   // A later badge cannot assign an older, unlevelled percentage to its new level.
   if(!need || bp==null || !Number.isFinite(bp) || bp<0 || bp>10000 || r.level?.value==null && !(Date.parse(level?.timestamp)<=Date.parse(r.timestamp)))return r;

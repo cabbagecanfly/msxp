@@ -846,9 +846,19 @@ test('display-only EXP uses a dated accepted level when its badge is covered, wi
   const timestamp='2026-01-01T00:00:10Z',r={exp:null,estimated_exp:null,percentage:'25.00',bp:2500,timestamp,level:{value:null,status:'unavailable'}};
   const level={value:60,timestamp:'2026-01-01T00:00:00Z',evidence:{value:60,status:'retained_level'}};
   p.render(player({reading:r,display_level:level}));assert.equal(p.elements.exp.textContent,'~250,000');assert.equal(r.estimated_exp,null);
-  p.render(player({reading:{...r,level:{value:null,status:'conflict'}},display_level:level}));assert.equal(p.elements.exp.textContent,'—');
+  p.render(player({reading:{...r,level:{value:null,status:'conflict'}},display_level:level}));assert.equal(p.elements.exp.textContent,'~250,000');
   p.render(player({reading:r,display_level:{...level,timestamp:'2026-01-01T00:00:20Z'}}));assert.equal(p.elements.exp.textContent,'—');
   p.render(player({reading:r,display_level:{...level,value:100}}));assert.equal(p.elements.exp.textContent,'—');
+});
+
+test('a badge misread for one capture keeps the EXP number on the player page and the overlay',()=>{
+  for(const view of ['player','overlay']) {
+    const p=page(view);p.run('levelNeeds={93:110558359}');
+    const reading={exp:null,estimated_exp:null,percentage:'62.93',bp:6293,evidence:'strict_percentage_only',timestamp:'2026-01-01T00:00:20Z',
+      level:{value:null,status:'conflict',visual:33,neural:93}};
+    p.render(player({reading,display_level:{value:93,timestamp:'2026-01-01T00:00:00Z',age_seconds:20,evidence:{value:93,status:'provisional_neural'}}}));
+    assert.match(p.elements.exp.textContent,/^~69,574,375/);assert.equal(p.elements.level.textContent,'Lv. 93');
+  }
 });
 
 test('polling continues in background, refreshes on return, and never overlaps an active request',async()=>{
@@ -879,7 +889,7 @@ test('pending percentage holds prior values, removes pace, and expires despite a
   assert.equal(p.elements.status.textContent,'Online');assert.equal(p.elements.percentage.textContent,'5.90%');
 });
 
-test('last-known level is labeled separately and never supplies missing EXP or pace',()=>{
+test('last-known level is labeled separately, never supplies pace, and gives no EXP before the EXP table loads',()=>{
   for(const view of ['player','overlay']) {
     const p=page(view),saved={value:65,timestamp:'2026-01-01T00:00:00Z',age_seconds:40,last_known:true,
       evidence:{value:65,status:'provisional_neural',reason:'repeated_neural_with_strict_arithmetic'}};

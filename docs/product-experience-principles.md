@@ -50,8 +50,9 @@ and game-like, with useful approximate information even when some readings fail.
   changes, unavailable values and reduced motion snap. ETA transitions between estimates;
   it never becomes a countdown. Charts and accounting use the original values.
 - The current EXP label stays fully formatted with commas. A dated accepted level can
-  supply a presentation-only estimate from an accepted percentage when its badge is covered;
-  keep the estimate marker and abstain on conflicting levels or missing requirements.
+  supply a presentation-only estimate from an accepted percentage when its badge is covered or misread:
+  whenever a page or overlay shows a level and a percentage of that level, it shows the EXP number too.
+  Keep the estimate marker and abstain only without an earlier accepted level or its requirement.
 - Celebrate corroborated level-ups and mark percentage resets. Leave transition
   gains unknown unless supported, and use the current level's remaining EXP for ETA.
 - Reserve visible warnings for changes that affect interpretation: unresolved large
