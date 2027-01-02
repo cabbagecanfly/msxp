@@ -127,7 +127,7 @@ All original capture pixels are retained losslessly; generated RGBA/PGM files ca
 | Faint status-name stroke, 3 frames at 720p (1.5 MB) | `samples/twitch/fixed-misreads/faint-name-stroke/` | Restore with `msxp test-data`; an extension manifest there adds the cases without changing the base one |
 | 1440p read at 1080p, 3 frames (5.0 MB) | `samples/twitch/fixed-misreads/downscaled-1440p/` | Restore with `msxp test-data`; an extension manifest there adds the cases. Recreate from a paired recording with the capture FFmpeg filter |
 | Bottom-edge HUD, 3 frames and manifest (3,553,758 bytes) | `samples/twitch/fixed-misreads/bottom-edge-hud/` | Private fixture commit `a3b5c4a9`; restore with `msxp test-data` |
-| Badge digit crops, 1,903 hand-checked plus the held-out set (4.1 MB zipped) | `private/training/badge-digits/`, `private/training/badge-digits-holdout/` | Not restored by `msxp test-data`; unzip `research/badge-digits/` from the private repository in the project folder, then move both folders from `private/` into `private/training/` |
+| Badge digit crops, 1,925 hand-checked plus the held-out set (4.1 MB zipped) | `private/training/badge-digits/`, `private/training/badge-digits-holdout/` | Not restored by `msxp test-data`; unzip `research/badge-digits/` from the private repository in the project folder, then move both folders from `private/` into `private/training/` |
 | Pickup counting checkpoints (223 KB) | `samples/browser-tracker/pickup-recordings/chrome-stack/` | Restore with `msxp test-data`; used by the unmerged `feat/pickup-debug-recording` branch, which still expects `samples/local-pickups/` |
 | Two labelled pickup recordings, lossless video (508 MB) | `samples/browser-tracker/pickup-recordings/perion-b/`, `henesys-c/` | Not backed up; replay with that branch's `tools/pickup_recording.py` and each folder's `labels.json` |
 | Tiny and stretched status bars, 4 frames at 720p (2.7 MB) | `samples/twitch/fixed-misreads/tiny-hud/` | Private fixture commit `4e1cddb8`; restore with `msxp test-data`. Recreate with `tools/collect_hud_frames.py` from a stream with under 90 px between the HP and MP labels |
@@ -182,7 +182,7 @@ What anyone can run instead:
 - their own real-world check: record a stream selected for testing, label frames in
   `tests/data/recorded_frames.json` style, and run `tools/extract_test_frames.py` and this test.
 
-Since 2026-12-26 the one exception in Git is `tests/data/digit-crops/`: 49 small crops showing only EXP digits or an
+Since 2026-12-26 the one exception in Git is `tests/data/digit-crops/`: 51 small crops showing only EXP digits or an
 orange level badge, cut as the server cuts them. They have no names, faces or chat, and check that real digits read
 correctly on Linux too. They cannot test finding the status bar. The owner approved publishing them.
 

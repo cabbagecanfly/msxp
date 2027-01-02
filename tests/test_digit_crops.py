@@ -1,6 +1,6 @@
 """Real EXP digits and level badges, cut out exactly as the server cuts them, through the server's readers.
 
-The only footage in Git: 49 small crops of digits, with no names, faces or chat. They test reading, not finding
+The only footage in Git: 51 small crops of digits, with no names, faces or chat. They test reading, not finding
 the status bar, which needs whole frames (test_recorded_streams.py, test_live_capture_regressions.py).
 """
 import json
@@ -11,6 +11,7 @@ from pathlib import Path
 from PIL import Image
 import pytest
 
+from exp_tracker.ocr.badge_digits import read_badge
 from exp_tracker.ocr.exp_grammar import interpret_exp
 from exp_tracker.ocr.hud_locator import level_reading
 from exp_tracker.ocr.recognition import configure_tesseract
@@ -86,9 +87,15 @@ def test_real_level_badges_are_read_correctly(item):
     assert level_reading(crop(item))[0] == item['level']
 
 
+@pytest.mark.parametrize('file,level', [('level-19.png', 93), ('level-20.png', 87)])
+def test_blurry_9_and_8_badges_need_no_tesseract(file, level):
+    """The digit model was unsure of both, and Tesseract then read the 93 as 33."""
+    assert read_badge(crop(dict(file=file)))[0] == level
+
+
 @pytest.mark.parametrize('item', [i for i in LABELS if 'level' in i], ids=lambda i: i['file'])
 def test_the_second_level_reader_is_right_or_unsure(reader, item):
-    """It must back the badge reader up: a level-up waits until both agree. The last two badges read as 'S7'."""
+    """It must back the badge reader up: a level-up waits until both agree. Badges 17 and 18 read as 'S7'."""
     answer = reader(Image.new('RGB', (100, 20)), crop(item))
     assert answer['level'] in (item['level'], None) or answer['score'] < .9
     if item['file'] in ('level-17.png', 'level-18.png'):

@@ -31,7 +31,7 @@ Reading a badge takes about 0.4 ms in pure Python (Pillow only).
 
 ## Data
 
-`private/training/badge-digits/` holds 1,903 badge crops, each checked by eye, from 178 sources:
+`private/training/badge-digits/` holds 1,925 badge crops, each checked by eye, from 178 sources:
 frames from 90 roster streamers' public VODs at 720p (production captures the best rendition, usually 1080p, so VOD badges are the harder, smaller case), plus the
 private recordings, live captures and investigation frames. 28 are labelled "x" (blends
 during a level change, or too small to read by eye). Tesseract's and the model's reads were
@@ -112,6 +112,23 @@ B is left out: one 76 read as `7B`, and digits-only said 78. `neural_level.lette
 The neural reader wasn't trained on either set. Replaying those 44 captures, the old reader held all of them; the new one confirmed 57 on the
 second. The second look takes about 20 ms on a PC and runs only when the read has letters in it; at most 6% of live captures had no
 level from this reader. VPS time is not measured yet.
+
+## Two streams the model was unsure of (2027-01-01)
+
+Two 1080p/936p streams caused almost all Tesseract fallbacks (about 1,100 of the 13,000 latest badge reads). On Streamer_C's 93 the model was
+split between 9 and 8, and Tesseract then read 93 as 33 in about 15% of captures. On Streamer_D's 14 px 87 it was split between 8 and 0.
+Training had no level 93 badge at all. 22 badges from the two streams were added and the model retrained; its size and code are unchanged.
+
+| Badges not used in training, gate 0.9 | Before | After | Wrong after |
+| --- | ---: | ---: | ---: |
+| Streamer_C, 45 different captures | 0 | 45 | 0 |
+| Streamer_D, 26 different captures | 0 | 26 | 0 |
+| Held-out VODs, 295 readable | 282 | 282 | 0 |
+| 5-fold cross-stream, 1,875 readable | 1,795 | 1,799 | 0 |
+
+Frames from 18 live streams recorded after the retraining had no wrong read; one 720p stream stayed unsure. Badges shrunk to 9 px were
+read wrong slightly more often (15-22 instead of 14-19 of 590, over four training seeds). On the VPS these two streams' level reads averaged
+24-78 ms with Tesseract; the model's average there is 1.4 ms. The time after deployment is not measured yet.
 
 ## What changes for tracking
 
