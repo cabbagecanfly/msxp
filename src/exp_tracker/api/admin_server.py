@@ -339,6 +339,10 @@ class Handler(BaseHTTPRequestHandler):
                     managed=roster.ready(store)
                     self.reply(200,dict(managed=managed,streamers=roster.status(store) if managed else [],
                         notice=None if managed else 'Preview and apply tools/db_streamer_roster.py bootstrap before managing streamers.'))
+            elif url.path == '/api/claimed' and not url.query:
+                from ..storage import streamer_roster as roster
+                with Store(self.server.database, read_only=True) as store, store._transaction():
+                    self.reply(200, dict(suggestions=roster.claimed(store) if roster.ready(store) else []))
             elif url.path == '/api/inspect':
                 query = parse_qs(url.query, keep_blank_values=True, max_num_fields=3)
                 if query.keys()-{'channel', 'character_id', 'session_id'} or any(len(v) != 1 for v in query.values()) or 'channel' not in query:

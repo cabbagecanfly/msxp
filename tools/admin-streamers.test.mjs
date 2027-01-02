@@ -136,3 +136,35 @@ test('active tracking cannot submit a manual selection and waiting state is expl
   await nodes.get('streamer-form').trigger('submit');
   assert.equal('selected_character_id' in calls.find(([path])=>path==='/api/preview')[1],false);
 });
+
+test('the character limit is shown, editable, and explains a full list',async t=>{
+  const characters=[{id:1,label:'CharA'},{id:2,label:'CharB'}];
+  const row={channel:'caster',automatic_characters:true,discover_characters:true,max_characters:2,characters};
+  const {nodes,calls}=setup(t,async(path,data)=>path==='/api/preview'?{preview_id:'cap',after:data}:{managed:true,streamers:[row,{...row,max_characters:3}]});
+  await flush();const [full,roomy]=nodes.get('streamer-list').children;
+  assert.match(full.children[1].textContent,/2 of 2 characters/);assert.match(full.children[2].textContent,/list is full/);
+  assert.match(roomy.children[1].textContent,/2 of 3 characters/);assert.equal(roomy.children.length,3);
+  await full.children.at(-1).trigger('click');
+  assert.equal(nodes.get('streamer-max_characters').value,2);nodes.get('streamer-max_characters').value='40';
+  await nodes.get('streamer-form').trigger('submit');
+  assert.equal(calls.find(([path])=>path==='/api/preview')[1].max_characters,40);
+});
+
+test('a suggestion is invalidated only after it is confirmed',async t=>{
+  const owner={channel:'owner',label:'Main',level:50,days:10};
+  const suggestions=[{channel:'guest',character_id:7,label:'Main',level:45,days:1,last_seen:'2026-12-05',owner,level_differs:false},
+    {channel:'older',character_id:8,label:'Main',level:30,days:0,last_seen:null,owner,level_differs:true}];
+  const {nodes,calls}=setup(t,async path=>path==='/api/claimed'?{suggestions}:path==='/api/preview'?{preview_id:'hide',notice:'Hides it.'}:
+    path==='/api/save'?{action:'invalidate_character',event:{label:'Main'},notice:'Hides it.'}:{managed:true,streamers:[]});
+  await flush();const [plain,check]=nodes.get('claimed-list').children;
+  assert.equal(nodes.get('claimed').hidden,false);assert.match(nodes.get('claimed-title').textContent,/\(2\)/);
+  assert.match(plain.children[1].textContent,/Lv\. 45, 1 day, last seen 2026-12-05 · owner plays Main: Lv\. 50, 10 days/);
+  assert.equal(plain.children.length,3);assert.match(check.children[2].textContent,/Check first/);
+  await plain.children.at(-1).trigger('click');
+  assert.deepEqual(calls.find(([path])=>path==='/api/preview')[1],
+    {action:'invalidate_character',channel:'guest',character_id:'7',reason:'same name as owner'});
+  assert.equal(calls.some(([path])=>path==='/api/save'),false);
+  suggestions.length=0;await nodes.get('streamer-confirm').trigger('click');
+  assert.deepEqual(calls.find(([path])=>path==='/api/save')[1],{preview_id:'hide'});
+  assert.match(nodes.get('streamer-status').textContent,/Main is invalidated/);assert.equal(nodes.get('claimed').hidden,true);
+});

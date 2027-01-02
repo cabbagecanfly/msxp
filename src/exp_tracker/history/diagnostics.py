@@ -616,8 +616,8 @@ class Diagnostics:
                      AND json_extract(payload_json,'$.status')!='capture_failed' ORDER BY attempted_at DESC LIMIT 1)) AS seen,
                 MAX((SELECT MAX(id) FROM diagnostic_attempts WHERE {owner})) AS revision
                 FROM characters c LEFT JOIN sessions s ON s.character_id=c.id
-                WHERE c.streamer_id=? GROUP BY c.id ORDER BY c.id LIMIT 64''',(streamer['id'],)):
-            if row['id'] in invalid:continue
+                WHERE c.streamer_id=? AND c.id NOT IN (SELECT value FROM json_each(?)) GROUP BY c.id ORDER BY c.id LIMIT 65''',
+                (streamer['id'],json.dumps(sorted(invalid)))):  # 64 characters plus PendingOCR.
             rows.append(dict(id=row['id'],label=row['label'],job=row['job'],level=row['floor'] or row['saved_level'],
                 last_seen_at=row['seen'] or row['saved_seen'],revision=row['revision'],
                 current=row['id']==streamer['selected_character_id']))

@@ -20,6 +20,11 @@
     <button id="streamer-add" type="button" class="primary" disabled>Add streamer</button>
     <button id="streamer-refresh" type="button">Refresh status</button>
     <p id="streamer-status" role="status" aria-live="polite"></p>
+    <details id="claimed" hidden>
+      <summary id="claimed-title"></summary>
+      <p class="muted">Another streamer has played a character with the same name on at least 5 days, and this streamer on 2 or fewer. Nothing is invalidated until you confirm it.</p>
+      <div id="claimed-list"></div>
+    </details>
     <div id="streamer-list"></div>
     <form id="streamer-form" hidden>
       <h2 id="streamer-form-title">Add Twitch streamer</h2>
@@ -28,6 +33,8 @@
       <label class="check"><input id="streamer-public_visible" type="checkbox">Show in public directory</label>
       <label class="check"><input id="streamer-automatic_characters" type="checkbox">Recognize and switch characters automatically</label>
       <label class="check"><input id="streamer-discover_characters" type="checkbox">Allow automatic discovery of new characters</label>
+      <label>Max characters<input id="streamer-max_characters" type="number" min="1" max="64" step="1" aria-describedby="max-characters-help" required></label>
+      <p id="max-characters-help" class="muted">New names stop being added at this number. Invalidated characters don't count.</p>
       <p class="muted">With automatic switching enabled, turn discovery off to track only saved characters. Unknown names hold EXP tracking until a saved character is recognized. This does not remove previously saved guests. For a genuine new character, temporarily enable discovery during confirmed gameplay, then turn it off again.</p>
       <details><summary>Reviewed name disambiguation</summary>
         <label>Canonical name | first-job family<textarea id="streamer-reviewed-names" rows="4" maxlength="2000" placeholder="CharAl | Rogue&#10;CharAI | Magician" aria-describedby="reviewed-name-help"></textarea></label>
@@ -52,8 +59,8 @@
       <button id="streamer-cancel" type="button">Cancel</button>
     </form>
     <section id="streamer-review" class="review" tabindex="-1" hidden>
-      <h2>Review streamer settings</h2><pre id="streamer-review-json"></pre>
-      <button id="streamer-confirm" type="button" class="primary">Confirm settings</button>
+      <h2>Review changes</h2><pre id="streamer-review-json"></pre>
+      <button id="streamer-confirm" type="button" class="primary">Confirm</button>
       <button id="streamer-review-cancel" type="button">Keep editing</button>
     </section>
   </details>

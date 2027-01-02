@@ -202,6 +202,14 @@ def test_only_the_exact_placeholder_label_is_hidden():
     assert public_character(dict(id=2, label='Pending'))['label'] == 'Pending' and public_character(None) is None
 
 
+def test_invalidated_characters_take_no_place_in_the_64_character_list(tmp_path):
+    with Store(tmp_path / 'many.sqlite3') as store:
+        store.add_channel('caster')
+        ids = [store.add_character('caster', label) for label in ('PendingOCR', *(f'Char{i}' for i in range(70)))]
+        for cid in ids[1:7]:store.invalidate_character('caster', cid, reason='Watched video')
+        assert [r['id'] for r in Diagnostics(store).roster('caster')] == [ids[0], *ids[7:]]
+
+
 def test_roster_orders_current_then_recent_and_counts_only_genuine_characters(db):
     with Store(db, read_only=True) as store:
         rows = Diagnostics(store).roster(CHANNEL)

@@ -102,8 +102,9 @@ Invalid or repeated modes return 400 `invalid_mode`.
   the existing 25-channel publisher limit. Retained display fields are extracted in SQL;
   roster building does not unpack complete frozen checkpoints. Saved characters with
   no session have empty profiles, never the selected character's statistics.
-- The autonomous discovery cap remains 16 per channel; no recognition or attribution
-  policy, schema, deployment setting or global character linking was added.
+- Automatic discovery stops at the channel's **Max characters** (Configure in the admin page; 32 by default,
+  64 at most). Invalidated characters and `PendingOCR` don't count. See
+  [character limit](database-streamer-roster.md#character-limit-and-suggestions).
 
 ## Synthetic demo (no Twitch, fictional streamer)
 

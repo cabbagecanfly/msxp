@@ -19,7 +19,6 @@ from ..evidence.diagnostic_log import observation
 from ..storage.store import utc
 from . import reviewed_names
 
-MAX_AUTOMATIC_CHARACTERS = 16
 NAMED_LEVEL_UP_SECONDS = 600  # Fresh identity on both votes allows a longer wait for an idle, newly leveled character.
 NEURAL_PERCENTAGE_SAMPLES = 5
 NEURAL_PERCENTAGE_SECONDS = 300
@@ -544,7 +543,7 @@ class AutonomousCharacters:
             login = streamer['login']
             from .automatic_adoption import state, save_state
             adopted = state(self.store, streamer['id'])
-            from ..storage.streamer_roster import discovery_state, save_identity, entry
+            from ..storage.streamer_roster import DEFAULTS, discovery_state, save_identity, entry
             roster = entry(self.store, login)
             rules = roster['reviewed_names'] if roster else []
             record = deepcopy(record)
@@ -595,11 +594,10 @@ class AutonomousCharacters:
                 target_label = current_name['name']
                 found = self.db.execute('SELECT id,label FROM characters WHERE streamer_id=? AND label=? COLLATE NOCASE ORDER BY id LIMIT 1', (streamer['id'], target_label)).fetchone()
                 if found:target_label = found['label']
-                count = self.db.execute('SELECT COUNT(*) FROM characters WHERE streamer_id=?', (streamer['id'],)).fetchone()[0]
                 if not found and (resolution or roster and not roster['discover_characters']):
                     switch = False  # Unknown names stay held; saved characters still switch normally.
-                elif not found and count >= MAX_AUTOMATIC_CHARACTERS:
-                    switch = False  # Keep the existing mismatch hold; this exceptional case needs an operator.
+                elif not found and len(self.store.own_characters(streamer['id'])) >= (roster or DEFAULTS)['max_characters']:
+                    switch = False  # Keep the existing mismatch hold; the admin page shows the list is full.
                 elif found and found[0] in self.store.invalidated_characters(streamer['id']):
                     switch = False  # An operator ruled this name out (e.g. another player's video): its frames stay held.
                 else:

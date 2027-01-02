@@ -3,7 +3,7 @@ export function streamerUI({api, onSaved=()=>{}}) {
   const $=id=>document.getElementById(id), form=$('streamer-form');
   let rows=[], preview=null, busy=false, loading=false, version=0;
   const flags=['tracking_enabled','public_visible','automatic_characters','discover_characters','experimental_neural_level','save_crops','capture_1440p'];
-  const numeric=['interval','timeout','max_age','ocr_timeout'];
+  const numeric=['interval','timeout','max_age','ocr_timeout','max_characters'];
   function message(text,error=false){$('streamer-status').textContent=text;$('streamer-status').classList.toggle('warning',error);}
   function cancel(){version++;preview=null;$('streamer-review').hidden=true;}
   function edit(row=null){
@@ -11,7 +11,7 @@ export function streamerUI({api, onSaved=()=>{}}) {
     $('streamer-login').readOnly=!!row;$('streamer-login').value=row?.channel??'';
     $('streamer-reviewed-names').value=(row?.reviewed_names??[]).map(rule=>`${rule.name} | ${rule.family}`).join('\n');
     for(const key of flags)$('streamer-'+key).checked=row?.[key]??['public_visible','automatic_characters','discover_characters','experimental_neural_level'].includes(key);
-    for(const key of numeric)$('streamer-'+key).value=row?.[key]??({interval:20,timeout:20,max_age:15,ocr_timeout:10}[key]);
+    for(const key of numeric)$('streamer-'+key).value=row?.[key]??({interval:20,timeout:20,max_age:15,ocr_timeout:10,max_characters:32}[key]);
     $('streamer-quality').value=row?.quality??'best';
     $('streamer-form-title').textContent=row?`Configure ${row.channel}`:'Add Twitch streamer';
     $('streamer-character-field').hidden=$('streamer-character-help').hidden=!row;
@@ -39,16 +39,52 @@ export function streamerUI({api, onSaved=()=>{}}) {
           ((runtime?.last_attempt_at??row.last_capture_at)?` · Last attempt ${new Date(runtime?.last_attempt_at??row.last_capture_at).toLocaleString()}`:'')+
           (row.validated_level!=null?` · Validated level ${row.validated_level}`:'')+
           (row.identity?` · Identity ${row.identity.risk?'conflict: '+row.identity.risk:row.identity.verified?'verified':'pending verification'}`:'');
+        if(row.max_characters)info.textContent+=` · ${row.characters.length} of ${row.max_characters} characters`;
         button.type='button';button.textContent='Configure';button.addEventListener('click',()=>edit(row));
         article.append(heading,info);
         if(runtime?.state==='waiting_for_character'){
           const waiting=document.createElement('p');waiting.textContent='Waiting for character selection. Pause tracking to confirm a saved character, or enable automatic discovery.';article.append(waiting);
+        }
+        if(row.automatic_characters&&row.discover_characters&&row.characters?.length>=row.max_characters){
+          const full=document.createElement('p');full.className='warning';
+          full.textContent='Character list is full, so new names are held and not tracked. Raise Max characters in Configure, or invalidate characters that aren\'t theirs.';article.append(full);
         }
         if(runtime?.error){const error=document.createElement('p');error.className='warning';error.textContent=runtime.error;article.append(error);}
         article.append(button);list.append(article);
       }
       if(!rows.length)list.textContent='No managed streamers yet.';
     }catch(error){message(error.message,true);}finally{loading=false;}
+  }
+  async function claimed(){
+    try{
+      const {suggestions=[]}=await api('/api/claimed'),list=$('claimed-list');
+      $('claimed').hidden=!suggestions.length;$('claimed-title').textContent=`Possibly someone else's characters (${suggestions.length})`;
+      const played=c=>`Lv. ${c.level??'?'}, ${c.days} ${c.days===1?'day':'days'}`;
+      list.replaceChildren(...suggestions.map(row=>{
+        const article=document.createElement('article'),heading=document.createElement('h3'),info=document.createElement('p'),button=document.createElement('button');
+        heading.textContent=`${row.label} on ${row.channel}`;
+        info.textContent=`${played(row)}, last seen ${row.last_seen??'never'} · ${row.owner.channel} plays ${row.owner.label}: ${played(row.owner)}`;
+        article.append(heading,info);
+        if(row.level_differs){
+          const check=document.createElement('p');check.className='warning';
+          check.textContent='Check first: the levels don\'t match for that day, so this may be a different character.';article.append(check);
+        }
+        button.type='button';button.textContent='Invalidate';button.addEventListener('click',()=>invalidate(row));
+        article.append(button);return article;
+      }));
+    }catch(error){message(error.message,true);}
+  }
+  async function invalidate(row){
+    if(busy)return;busy=true;cancel();form.hidden=true;
+    const requestVersion=version;
+    try{
+      const result=await api('/api/preview',{action:'invalidate_character',channel:row.channel,character_id:String(row.character_id),
+        reason:`same name as ${row.owner.channel}`});
+      if(requestVersion!==version)return;
+      preview=result.preview_id;
+      $('streamer-review-json').textContent=`Invalidate ${row.label} on ${row.channel} (${row.owner.channel} plays ${row.owner.label}).`;
+      $('streamer-review').hidden=false;$('streamer-review').focus();message(result.notice);
+    }catch(error){message(error.message,true);}finally{busy=false;}
   }
   form.addEventListener('input',cancel);
   form.addEventListener('submit',async event=>{
@@ -77,16 +113,17 @@ export function streamerUI({api, onSaved=()=>{}}) {
     if(busy||!preview)return;busy=true;
     try{
       const result=await api('/api/save',{preview_id:preview});cancel();form.hidden=true;
-      message('Saved. The running coordinator will apply the settings after any in-flight capture finishes.'+
+      message(result.action==='invalidate_character'?`Saved. ${result.event.label} is invalidated. ${result.notice}`:
+        'Saved. The running coordinator will apply the settings after any in-flight capture finishes.'+
         (result.twitch_account_bound===false?' Twitch account ID is pending verification.':''));
-      await refresh();await onSaved();
+      await refresh();await claimed();await onSaved();
     }catch(error){cancel();message(error.message,true);}finally{busy=false;}
   });
   $('streamer-add').addEventListener('click',()=>edit());
   $('streamer-cancel').addEventListener('click',()=>{cancel();form.hidden=true;});
   $('streamer-review-cancel').addEventListener('click',cancel);
-  $('streamer-refresh').addEventListener('click',refresh);
-  refresh();
+  $('streamer-refresh').addEventListener('click',()=>{refresh();claimed();});
+  refresh();claimed();
   const timer=setInterval(()=>{if(!document.hidden)refresh();},5000);
   return {refresh,close:()=>clearInterval(timer)};
 }

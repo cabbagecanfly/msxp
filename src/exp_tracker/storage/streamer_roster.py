@@ -23,7 +23,10 @@ from ..twitch.twitch_users import TwitchUsers
 FLAGS = ('tracking_enabled','public_visible','automatic_characters')
 DEFAULTS = dict(interval=20, quality='best', timeout=20, max_age=15, ocr_timeout=10,
                 experimental_neural_level=False, save_crops=False, discover_characters=True, capture_1440p=False,
-                reviewed_names=[])
+                reviewed_names=[], max_characters=32)
+MAX_CHARACTERS = 64  # As many as the public character list shows (Diagnostics.roster).
+# A name recorded on OWNER_DAYS or more days by one streamer and at most GUEST_DAYS by another was probably only watched there.
+OWNER_DAYS, GUEST_DAYS = 5, 2
 _twitch_users = TwitchUsers()
 
 
@@ -115,6 +118,8 @@ def validate_policy(store, value):
         n=value.get(k)
         if type(n) not in (int,float) or not math.isfinite(n) or not low<=n<=high:
             raise ValueError(f'{k} must be {low}..{high}')
+    if type(value.get('max_characters')) is not int or not 1<=value['max_characters']<=MAX_CHARACTERS:
+        raise ValueError(f'max_characters must be a whole number, 1..{MAX_CHARACTERS}')
     if not isinstance(value.get('quality'),str):raise ValueError('quality must be a named Twitch rendition')
     Source('twitch',value['channel'],value['quality']).streamlink_command()  # Syntax only, no network.
     existing=store.db.execute('SELECT id,selected_character_id FROM streamers WHERE login=?',(value['channel'],)).fetchone()
@@ -235,12 +240,39 @@ def status(store):
             (session['id'],)).fetchone() if session else None
         floor=store.db.execute('SELECT level FROM character_level_guard WHERE character_id=?',(cid,)).fetchone()
         row.update(character=dict(character) if character and character['label']!='PendingOCR' else None,
-                   characters=[dict(id=c['id'],label=c['label']) for c in store.state(row['channel'])['characters']
-                       if c['label']!=PLACEHOLDER_CHARACTER and c['id'] not in store.invalidated_characters(s['id'])],
+                   characters=store.own_characters(s['id']),
                    identity=adopted_state(store,s['id']) or discovery_state(store,s['id']),runtime=dict(runtime) if runtime else None,
                    validated_level=floor[0] if floor else None,
                    last_capture_at=(latest['received_at'] or latest['attempted_at']) if latest else None)
     return rows
+
+
+def claimed(store):
+    """Suggestions only: saved characters that probably belong to another tracked streamer. An operator decides each one."""
+    names={}
+    for s in store.db.execute('SELECT id,login FROM streamers ORDER BY login').fetchall():
+        for c in store.own_characters(s['id']):
+            names.setdefault(c['label'].casefold(),[]).append(dict(c,channel=s['login']))
+    result=[]
+    for group in (g for g in names.values() if len(g)>1):
+        for c in group:
+            c['daily']=store.db.execute('SELECT utc_date,level FROM daily_character_exp WHERE character_id=? ORDER BY utc_date',(c['id'],)).fetchall()
+            floor=store.db.execute('SELECT level FROM character_level_guard WHERE character_id=?',(c['id'],)).fetchone()
+            c['level']=floor[0] if floor else None
+        owner=max(group,key=lambda c:len(c['daily']))
+        if len(owner['daily'])<OWNER_DAYS:continue
+        for c in group:
+            if c['channel']==owner['channel'] or len(c['daily'])>GUEST_DAYS:continue
+            if store.character_invalidation_history(c['id']):continue  # Invalidated and restored: the operator said it is theirs.
+            seen=(c['daily'][-1]['utc_date'] if c['daily'] else
+                  (store.db.execute('SELECT MAX(started_at) FROM sessions WHERE character_id=?',(c['id'],)).fetchone()[0] or '')[:10])
+            # The owner's level around that day: one outside it may be a different character with the same name.
+            low=max((d['level'] for d in owner['daily'] if d['level'] and d['utc_date']<seen),default=None)
+            high=min((d['level'] for d in owner['daily'] if d['level'] and d['utc_date']>=seen),default=owner['level'])
+            result.append(dict(channel=c['channel'],character_id=c['id'],label=c['label'],level=c['level'],days=len(c['daily']),last_seen=seen or None,
+                owner=dict(channel=owner['channel'],label=owner['label'],level=owner['level'],days=len(owner['daily'])),
+                level_differs=bool(c['level'] and (low and c['level']<low or high and c['level']>high))))
+    return result
 
 
 def bootstrap_preview(path, rows, automatic, reason):

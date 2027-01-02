@@ -375,6 +375,12 @@ class Store:
         return {r[0] for r in self.db.execute('''SELECT character_id FROM character_invalidations c WHERE streamer_id=? AND action='invalidate'
             AND id=(SELECT MAX(id) FROM character_invalidations WHERE character_id=c.character_id)''',(streamer_id,))}
 
+    def own_characters(self, streamer_id):
+        """Saved characters that count as this streamer's: no PendingOCR placeholder, none an operator invalidated."""
+        invalid=self.invalidated_characters(streamer_id)
+        return [dict(r) for r in self.db.execute('SELECT id,label FROM characters WHERE streamer_id=? ORDER BY id',(streamer_id,))
+                if r['label']!=PLACEHOLDER_CHARACTER and r['id'] not in invalid]
+
     def invalidate_character(self, login, character_id, *, reason, restore=False):
         """Mark a detected character as not the streamer's own (restore=True undoes it); its readings are kept."""
         if type(character_id) is not int or character_id<1:raise ValueError('invalid character ID')

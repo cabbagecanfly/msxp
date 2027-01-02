@@ -14,8 +14,8 @@ CharAl | Rogue
 CharAI | Magician
 ```
 
-Choose **Review streamer settings**, inspect the proposed settings, then **Confirm
-settings**. Saving registers missing character records and their reviewed family;
+Choose **Review streamer settings**, inspect the proposed settings, then **Confirm**.
+Saving registers missing character records and their reviewed family;
 existing IDs, jobs, selections and history are preserved. Automatic character
 recognition must be enabled. Explicitly registered names can be recognized with
 automatic discovery off. Clearing the list disables the exception; it does not

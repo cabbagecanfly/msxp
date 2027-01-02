@@ -321,6 +321,19 @@ Two independent frames cannot defeat systematic wrong OCR or distinguish another
 person's gameplay feed. Associations remain per-channel and auditable. A channel's
 discovery cap and exceptional floor-repair limits still apply.
 
+### Character limit and suggestions
+
+**Max characters** in Configure (1 to 64, 32 by default) is how many characters automatic discovery may save
+for that streamer. The tracker reads it at every possible switch, so a change needs no restart. Invalidated
+characters and `PendingOCR` don't count. At the limit, readings of a new name are held, saved characters still
+switch normally, and the Streamers list says the character list is full.
+
+**Possibly someone else's characters** lists saved names that another tracked streamer has played on 5 or more days and
+this one on 2 or fewer, usually from watching that streamer. It only suggests: **Invalidate** opens a review, and
+nothing changes until you confirm. **Check first** marks a level that doesn't fit the other streamer's around
+that day, which can mean two characters share the name. Streamers you don't track can't be matched. A character
+you invalidated and then restored is never suggested again.
+
 ## Validation
 
 `tests/test_db_streamer_roster.py` exercises thirteen-channel migration, protected

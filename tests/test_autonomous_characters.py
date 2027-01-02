@@ -212,11 +212,11 @@ def test_multiple_huds_and_creation_cap_keep_the_mismatch_held(auto):
     for i in (3,4):
         value=record(i,'Beta');value['localization']['count']=2
         assert not policy.append('first',value,f'no{i}',config(f'no{i}'))['switched']
-    for i in range(15):store.add_character('alpha',f'Existing{i}')
+    for i in range(31):store.add_character('alpha',f'Existing{i}')
     for i in (5,6):
         result=policy.append('first',record(i,'Beta'),f'no{i}',config(f'no{i}'))
         assert 'identity_hold' in result['record'] and not result['switched']
-    assert store.db.execute('SELECT COUNT(*) FROM characters').fetchone()[0]==16
+    assert store.db.execute('SELECT COUNT(*) FROM characters').fetchone()[0]==32
     # The cap limits creation, never selection of an already existing character.
     for i in (7,8):
         result=policy.append('first',record(i,'Existing0'),f'yes{i}',config(f'yes{i}'))

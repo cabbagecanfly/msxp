@@ -77,6 +77,72 @@ def test_saved_only_discovery_survives_restart_and_resumes_known_characters(tmp_
         assert saved['switched'] and saved['name']=='Gamma'
 
 
+def test_character_cap_counts_only_visible_ones_and_changes_without_restart(tmp_path):
+    from exp_tracker.identity.character_automation import AutonomousCharacters
+    from tests.test_autonomous_characters import config as header, AT
+    path=roster.create(tmp_path/'cap.sqlite3')
+    change(path,'caster',tracking_enabled=True,max_characters=2)
+    with Store(path) as store:
+        alpha=store.add_character('caster','Alpha');store.add_character('caster','PendingOCR')
+        guest=store.add_character('caster','Guest')
+        store.select_character('caster',alpha,at=AT);store.start_session('caster',at=AT)
+        Diagnostics(store).begin('first','caster',header())
+        policy=AutonomousCharacters(store);run='first';index=0  # One policy throughout, as in a running tracker.
+        def play(name,start):
+            nonlocal run,index
+            switched=False
+            for i in (start,start+1):
+                index+=1
+                selected=store.db.execute('SELECT label FROM characters WHERE id=?',(store._channel('caster')['selected_character_id'],)).fetchone()[0]
+                saved=policy.append(run,record(index,name,selected=selected,at=AT+timedelta(seconds=20*i)),f'after{i}',header())
+                if saved['switched']:run,index,switched=saved['run_id'],1,True
+            return switched
+        play('Alpha',1)
+        assert not play('Beta',3) and len(store.own_characters(1))==2  # Alpha and Guest; PendingOCR never counts.
+        store.invalidate_character('caster',guest,reason='Watched video')
+        assert play('Beta',5)
+        assert not play('Gamma',7)
+        roster.commit(store,roster.preview(store,dict(action='roster_update',channel='caster',reason=REASON,max_characters=3)))
+        assert play('Gamma',9)
+
+
+@pytest.mark.parametrize('limit',[0,65,2.5,True,'32',None])
+def test_character_cap_must_be_a_whole_number_in_range(tmp_path,limit):
+    path=roster.create(tmp_path/'cap.sqlite3')
+    with Store(path) as store, pytest.raises(ValueError,match='max_characters'):
+        roster.preview(store,dict(action='roster_add',channel='caster',reason=REASON,max_characters=limit))
+
+
+def test_suggests_characters_that_another_streamer_plays(tmp_path):
+    path=roster.create(tmp_path/'claimed.sqlite3')
+    for login in ('owner','guest','older','regular','kept'):change(path,login)
+    with Store(path) as store:
+        def add(login,label,days,level):
+            """One reading a day from `days`, a list of (December day, level)."""
+            cid=store.add_character(login,label)
+            store.db.execute('INSERT INTO character_level_guard VALUES(?,?,NULL,NULL,?)',(cid,level,'2026-12-31'))
+            store.db.executemany("INSERT INTO daily_character_exp VALUES(?,?,?,?,NULL,5000,'diagnostic',NULL,NULL,NULL)",
+                [(cid,f'2026-12-{day:02}',f'2026-12-{day:02}T12:00:00+00:00',at) for day,at in days])
+            return cid
+        add('owner','Main',[(day,40+day) for day in range(1,11)],50)
+        watched=add('guest','mAIN',[(5,45)],45)
+        odd=add('older','Main',[(9,30)],30)
+        add('regular','Main',[(day,60) for day in (1,2,3)],60)
+        kept=add('kept','Main',[(5,45)],45)
+        for restore in (False,True):store.invalidate_character('kept',kept,reason='Reviewed',restore=restore)
+        add('guest','Short',[(1,10)],10);add('owner','Short',[(day,10) for day in range(1,5)],10)  # Too few days to own it.
+        rows=roster.claimed(store)
+        assert [(r['character_id'],r['level_differs']) for r in rows]==[(watched,False),(odd,True)]
+        assert rows[0]==dict(channel='guest',character_id=watched,label='mAIN',level=45,days=1,last_seen='2026-12-05',
+            owner=dict(channel='owner',label='Main',level=50,days=10),level_differs=False)
+    with AdminServer(path,0) as server:
+        assert request(server,'/api/claimed',headers={'X-Admin-Token':None})[0]==403
+        assert request(server,'/api/claimed')[2]['suggestions']==rows
+        _,_,preview=request(server,'/api/preview','POST',dict(action='invalidate_character',channel='guest',character_id=str(watched),reason='same name as owner'))
+        assert request(server,'/api/save','POST',dict(preview_id=preview['preview_id']))[0]==200
+        assert [r['character_id'] for r in request(server,'/api/claimed')[2]['suggestions']]==[odd]
+
+
 def test_legacy_settings_default_to_discovery_and_reject_non_boolean(tmp_path):
     path=roster.create(tmp_path/'legacy-settings.sqlite3');change(path,'caster')
     with Store(path) as store:
