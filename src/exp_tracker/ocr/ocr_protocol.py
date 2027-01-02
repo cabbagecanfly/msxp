@@ -110,4 +110,10 @@ def checked_level(value):
                 or any(tile[key]>expected[key] for key in ('inference_seconds','preprocess_seconds'))):
             return empty_level('invalid_response')
         expected['tile_attempt']=tile
+    if 'letters_read' in value:  # What the reader saw before it was limited to digits.
+        from exp_tracker.evidence.diagnostic_evidence import NEURAL_SEED_SCORE
+        from exp_tracker.ocr.neural_level import same_digits
+        if not same_digits(value['letters_read'],expected['text']) or expected['score'] is None or expected['score']<NEURAL_SEED_SCORE:
+            return empty_level('invalid_response')
+        expected['letters_read']=value['letters_read']
     return expected

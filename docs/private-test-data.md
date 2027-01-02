@@ -182,7 +182,7 @@ What anyone can run instead:
 - their own real-world check: record a stream selected for testing, label frames in
   `tests/data/recorded_frames.json` style, and run `tools/extract_test_frames.py` and this test.
 
-Since 2026-12-26 the one exception in Git is `tests/data/digit-crops/`: 40 crops (98 KB) showing only EXP digits or an
+Since 2026-12-26 the one exception in Git is `tests/data/digit-crops/`: 49 small crops showing only EXP digits or an
 orange level badge, cut as the server cuts them. They have no names, faces or chat, and check that real digits read
 correctly on Linux too. They cannot test finding the status bar. The owner approved publishing them.
 

@@ -27,6 +27,20 @@ def recognize(engine,image):
     return dict(text=text,raw=raw,inference_seconds=inference,input_size=image.size)
 
 
+def digits_only(engine,image):
+    """The same recognizer with only digits to choose from, and the chance of its least certain digit ('S7' is 57 on a badge)."""
+    recognizer=engine.text_rec;decode=recognizer.postprocess_op;seen=[]
+    def keep(predictions,*args,**kwargs):
+        seen.append(predictions);return decode(predictions,*args,**kwargs)
+    recognizer.postprocess_op=keep
+    try:inference=recognize(engine,image)['inference_seconds']
+    finally:recognizer.postprocess_op=decode
+    chances=seen[0][0][:,[0]+[decode.character.index(digit) for digit in '0123456789']]  # 0 is the gap between characters.
+    best=chances.argmax(1).tolist();sure=(chances.max(1)/chances.sum(1)).tolist()
+    read=[(str(pick-1),sure[i]) for i,pick in enumerate(best) if pick and (i==0 or best[i-1]!=pick)]
+    return ''.join(digit for digit,_ in read),round(min((chance for _,chance in read),default=0),5),inference
+
+
 def recognize_fields(engine,image,level_payload=None,*,experimental=False):
     from PIL import Image, ImageOps, ImageChops
     from exp_tracker.ocr.exp_grammar import interpret_exp, propose_full_exp
@@ -92,7 +106,7 @@ def recognize_fields(engine,image,level_payload=None,*,experimental=False):
                 result['neural_level']=empty_level('invalid_crop')
             else:
                 try:
-                    from exp_tracker.ocr.neural_level import preprocess
+                    from exp_tracker.ocr.neural_level import preprocess, same_digits
                     from exp_tracker.ocr.diagnostic_geometry import level_tile_box
                     from exp_tracker.evidence.diagnostic_evidence import NEURAL_SEED_SCORE
                     started=time.perf_counter()
@@ -105,8 +119,16 @@ def recognize_fields(engine,image,level_payload=None,*,experimental=False):
                     result['neural_level']=level_result(output['raw'],output['inference_seconds'],prep)
                     result['neural_level']['input_size']=level.size
                     tile=result['neural_level']
-                    if (box is not None and 0<box[0]<box[2]<source.width and 0<box[1]<box[3]<source.height
-                            and tile['level'] is not None
+                    whole=box is not None and 0<box[0]<box[2]<source.width and 0<box[1]<box[3]<source.height
+                    if whole and tile['status']=='nonnumeric':
+                        # A badge only holds digits, so look again for those; both looks must agree (docs/badge-digits.md).
+                        try:text,sure,spent=digits_only(engine,level)
+                        except Exception:pass  # The original read stands.
+                        else:
+                            if same_digits(tile['text'],text) and NEURAL_SEED_SCORE<=sure<=1:
+                                result['neural_level']={**level_result(dict(tile['raw'],txts=[text],scores=[sure]),tile['inference_seconds']+spent,prep),
+                                    'letters_read':tile['text'],'input_size':level.size}
+                    if (whole and tile['level'] is not None
                             and tile['score'] is not None and tile['score']<NEURAL_SEED_SCORE):
                         # Crop agreement improves one frame's evidence; it is not temporal confirmation.
                         try:

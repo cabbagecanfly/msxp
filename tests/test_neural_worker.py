@@ -175,6 +175,67 @@ def test_both_percentage_retries_can_fail_without_losing_original_or_level(modul
     assert 'bracket_retry' not in result and 'private failure' not in str(result)
 
 
+class DigitRows:
+    """The one numpy operation digits_only needs, over (gap, 0..9, S) chances per column."""
+    def __init__(self,rows):self.rows=rows
+    def __getitem__(self,key):return DigitRows([[row[i] for i in key[1]] for row in self.rows])
+    def argmax(self,_):return Values(row.index(max(row)) for row in self.rows)
+    def max(self,_):return Values(map(max,self.rows))
+    def sum(self,_):return Values(map(sum,self.rows))
+
+
+class Values(list):
+    def __truediv__(self,other):return Values(a/b for a,b in zip(self,other))
+    def tolist(self):return list(self)
+
+
+def badge_engine(text,columns,score=.75):
+    """Reads the EXP line, then `text` for the badge; `columns` are its [(digit, chance)] with the rest of the chance on a gap."""
+    rows=[[1-chance if i==0 else chance if i==digit+1 else 0 for i in range(11)] for digit,chance in columns]
+    decode=lambda predictions,*args,**kwargs:None
+    decode.character=['blank',*'0123456789','S']
+    texts=iter(['1,437[0.14%]',text,text])
+    def engine(*args,**kwargs):
+        engine.calls+=1;engine.text_rec.postprocess_op([DigitRows(rows)])
+        return output(next(texts),score if engine.calls>1 else .99)
+    engine.calls=0;engine.text_rec=SimpleNamespace(postprocess_op=decode);engine.decode=decode
+    return engine
+
+
+@pytest.mark.parametrize('text,columns,level',[
+    ('S7',[(5,.97),(5,.96),(7,.99)],57),('1 5',[(1,.99),(5,.95)],15),('so',[(5,.92),(0,.9)],50),
+    ('S7',[(5,.89),(7,.99)],None),  # Not sure enough.
+    ('7B',[(7,.99),(8,.94)],None),  # A real 76: B can be a 6 or an 8.
+    ('S7',[(3,.95),(7,.99)],None),  # The two looks disagree.
+    ('SS7',[(5,.99),(5,.99),(7,.99)],None),
+])
+def test_badge_letters_become_digits_only_when_a_digits_only_look_agrees(modules,text,columns,level):
+    protocol,worker,_=modules
+    crop=Image.new('RGB',(37,24),(80,80,80));crop.paste(Image.new('RGB',(23,13),(240,120,20)),(2,5))
+    engine=badge_engine(text,columns)
+    value=worker.recognize_fields(engine,crop,protocol.png_bytes(crop,protocol.LEVEL_SIZE),experimental=True)['neural_level']
+    assert engine.calls==3 and engine.text_rec.postprocess_op is engine.decode  # Later reads are decoded as usual.
+    assert value['level']==level and value.get('letters_read')==(text if level else None)
+    assert value['text']==(str(level) if level else text)
+    checked=protocol.checked_level(json.loads(json.dumps(value)))
+    assert checked['level']==level and checked.get('letters_read')==value.get('letters_read')
+
+
+def test_badge_cut_off_at_the_edge_gets_no_second_look(modules):
+    protocol,worker,_=modules
+    crop=Image.new('RGB',(37,24),(240,120,20));engine=badge_engine('S7',[(5,.99),(7,.99)])
+    value=worker.recognize_fields(engine,crop,protocol.png_bytes(crop,protocol.LEVEL_SIZE),experimental=True)['neural_level']
+    assert engine.calls==2 and value['level'] is None and value['text']=='S7'
+
+
+@pytest.mark.parametrize('change',[dict(letters_read='7B'),dict(letters_read=5),dict(letters_read='57'),dict(letters_read='S8'),
+    dict(score=.8,raw=dict(txts=['57'],scores=[.8],boxes=None))])
+def test_unsupported_badge_letters_are_refused_at_the_bridge(modules,change):
+    protocol=modules[0];value=dict(level(protocol,'57'),letters_read='S7')
+    assert protocol.checked_level(value)['level']==57
+    assert protocol.checked_level(value|change)['level'] is None
+
+
 @pytest.mark.parametrize('bad',[b'',b'123',struct.pack('!I',0)+struct.pack('!I',0),
     struct.pack('!I',1048577),struct.pack('!I',10)+b'png'])
 def test_invalid_packet_boundaries_rejected(modules,bad):

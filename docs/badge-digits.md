@@ -96,6 +96,23 @@ The checked badges were shrunk to small tile heights (bicubic and bilinear) and 
 So 9 px tiles are read and 8 px ones refused. These include badges the model trained on. A wrong read cannot change a level alone: the neural reader
 must agree, on two captures.
 
+## Letters in the second reader (2027-01-01)
+
+The neural reader reads any text, so it can answer `S7` for a 57: the badge font's 5 looks like an S. A level-up needs both
+readers, and at 0.00% the EXP can't stand in for one, so Streamer_A stayed at 56 on a clear 57 badge for 44 captures in a row.
+When that reader sees letters on a whole badge, the worker now asks it again with only digits to choose from. The level counts if every
+digit reaches 0.90 and the letters are known look-alikes of those same digits (S 5, O and D 0, I and l 1, or a space).
+B is left out: one 76 read as `7B`, and digits-only said 78. `neural_level.letters_read` keeps the original text. The level guard is unchanged.
+
+| Hand-checked badges, neural reader at 0.90 | Before | After | Wrong |
+| --- | ---: | ---: | ---: |
+| 1,875 readable training badges | 1,734 | 1,812 | 0 |
+| 295 readable held-out badges | 277 | 283 | 0 |
+
+The neural reader wasn't trained on either set. Replaying those 44 captures, the old reader held all of them; the new one confirmed 57 on the
+second. The second look takes about 20 ms on a PC and runs only when the read has letters in it; at most 6% of live captures had no
+level from this reader. VPS time is not measured yet.
+
 ## What changes for tracking
 
 With a reliable badge read on almost every frame, percentage-only HUDs get two independent

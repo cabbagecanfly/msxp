@@ -45,5 +45,7 @@
   {"file": "level-13.png", "level": 70},
   {"file": "level-14.png", "level": 16},
   {"file": "level-15.png", "level": 90},
-  {"file": "level-16.png", "level": 27}
+  {"file": "level-16.png", "level": 27},
+  {"file": "level-17.png", "level": 57},
+  {"file": "level-18.png", "level": 57}
 ]

@@ -1,6 +1,6 @@
 """Real EXP digits and level badges, cut out exactly as the server cuts them, through the server's readers.
 
-The only footage in Git: 47 small crops of digits, with no names, faces or chat. They test reading, not finding
+The only footage in Git: 49 small crops of digits, with no names, faces or chat. They test reading, not finding
 the status bar, which needs whole frames (test_recorded_streams.py, test_live_capture_regressions.py).
 """
 import json
@@ -30,7 +30,10 @@ def reader():
     if not OCR.is_file():pytest.skip('OCR environment absent (msxp install)')
     from exp_tracker.runtime.capture import ResidentNeural, neural_line
     resident = ResidentNeural()
-    yield lambda image: neural_line(image, OCR, 30, resident=resident)['text']
+    def read(image, level=None):
+        answer = neural_line(image, OCR, 30, level, experimental_neural_level=level is not None, resident=resident)
+        return answer['text'] if level is None else answer['neural_level']
+    yield read
     resident.close()
 
 
@@ -81,3 +84,12 @@ def test_a_bracket_read_as_1_is_told_from_a_real_1_by_its_pixels(file, one):
 def test_real_level_badges_are_read_correctly(item):
     configure_tesseract()  # Used only when the badge digit model is unsure.
     assert level_reading(crop(item))[0] == item['level']
+
+
+@pytest.mark.parametrize('item', [i for i in LABELS if 'level' in i], ids=lambda i: i['file'])
+def test_the_second_level_reader_is_right_or_unsure(reader, item):
+    """It must back the badge reader up: a level-up waits until both agree. The last two badges read as 'S7'."""
+    answer = reader(Image.new('RGB', (100, 20)), crop(item))
+    assert answer['level'] in (item['level'], None) or answer['score'] < .9
+    if item['file'] in ('level-17.png', 'level-18.png'):
+        assert answer['level'] == 57 and answer['letters_read'] == 'S7' and answer['score'] >= .9
